@@ -93,8 +93,8 @@ export class AudiobookshelfProvider implements LibraryProvider {
       authorName: meta.authorName,
       narratorName: meta.narrator,
       mediaType: 'audiobook',
-      genres: (meta.genres || []).map((g: string, i: number) => ({ id: `genre-${i}`, title: g })),
-      tags: (meta.tags || []).map((t: string, i: number) => ({ id: `tag-${i}`, title: t })),
+      genres: (meta.genres || []).map((g: string) => ({ id: g, title: g })),
+      tags: (meta.tags || []).map((t: string) => ({ id: t, title: t })),
       totalDuration: item.media.duration,
       durationFormatted: this.formatDuration(item.media.duration),
       volumes: [{
@@ -139,7 +139,7 @@ export class AudiobookshelfProvider implements LibraryProvider {
         const genres = res?.genres || [];
         genres.forEach((g: string) => allGenres.add(g));
       }
-      return Array.from(allGenres).map((g, i) => ({ id: `genre-${i}`, title: g }));
+      return Array.from(allGenres).map(g => ({ id: g, title: g }));
     } catch (e) {
       console.error('Failed to fetch ABS genres', e);
       return [];
@@ -155,7 +155,7 @@ export class AudiobookshelfProvider implements LibraryProvider {
         const tags = res?.tags || [];
         tags.forEach((t: string) => allTags.add(t));
       }
-      return Array.from(allTags).map((t, i) => ({ id: `tag-${i}`, title: t }));
+      return Array.from(allTags).map(t => ({ id: t, title: t }));
     } catch (e) {
       console.error('Failed to fetch ABS tags', e);
       return [];
@@ -208,17 +208,23 @@ export class AudiobookshelfProvider implements LibraryProvider {
     if (Math.random() < 0.05) {
       console.log('[ABS Map]', item.media?.metadata?.title?.substring(0, 30), 'rawProgress:', rawProgress, 'isFinished:', isFinished, 'hasMediaProgress:', !!item.mediaProgress, 'hasUserMediaProgress:', !!item.userMediaProgress);
     }
+    const meta = item.media.metadata;
+    // ABS tags/genres are plain strings with no server-side ids — use the
+    // string itself as the id so filters stay stable across items and fetches.
+    const toNamed = (values?: string[]) => (values || []).map(v => ({ id: v, title: v }));
     return {
       id: item.id,
-      title: item.media.metadata.title || 'Unknown Title',
-      subtitle: item.media.metadata.authorName,
-      description: item.media.metadata.description,
+      title: meta.title || 'Unknown Title',
+      subtitle: meta.authorName,
+      description: meta.description,
       coverImage: item.id,
       mediaType: 'audiobook',
-      author: item.media.metadata.authorName,
-      narrator: item.media.metadata.narrator,
+      author: meta.authorName,
+      narrator: meta.narrator,
       duration: item.media.duration,
       durationFormatted: this.formatDuration(item.media.duration),
+      genres: toNamed(meta.genres),
+      tags: toNamed(meta.tags),
       progress: rawProgress,
       isRead: isFinished,
       provider: 'abs'

@@ -41,6 +41,13 @@ export interface LibraryChapter {
   coverImage?: string;
   volumeId: number | string;
   format?: number; // 0=Unknown, 1=Archive(CBZ), 2=Unknown, 3=Epub, 4=PDF, 9=AZW3/MOBI
+  /** Chapter range label from the server, e.g. "5-7" */
+  range?: string;
+  isSpecial?: boolean;
+  /** Server-provided ordering hint; preferred over parsing `number` */
+  sortOrder?: number;
+  minNumber?: number;
+  maxNumber?: number;
 }
 
 export interface LibrarySeriesDetail {

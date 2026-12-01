@@ -92,19 +92,21 @@ export default function AudiobooksScreen() {
     const tagMap = new Map<string, string>();
     
     items.forEach(item => {
-      // Extract genres from metadata
-      const itemGenres = (item as any).media?.metadata?.genres || [];
-      itemGenres.forEach((g: string) => {
-        if (g && !genreMap.has(g)) {
-          genreMap.set(g, g);
+      // Extract genres from normalized provider fields (LibraryItem.genres/tags)
+      const itemGenres = item.genres || [];
+      itemGenres.forEach((g) => {
+        const id = String(g.id);
+        if (g.title && !genreMap.has(id)) {
+          genreMap.set(id, g.title);
         }
       });
-      
-      // Extract tags from metadata
-      const itemTags = (item as any).media?.metadata?.tags || [];
-      itemTags.forEach((t: string) => {
-        if (t && !tagMap.has(t)) {
-          tagMap.set(t, t);
+
+      // Extract tags from normalized provider fields
+      const itemTags = item.tags || [];
+      itemTags.forEach((t) => {
+        const id = String(t.id);
+        if (t.title && !tagMap.has(id)) {
+          tagMap.set(id, t.title);
         }
       });
       
@@ -172,17 +174,15 @@ export default function AudiobooksScreen() {
     }
     
     if (selectedGenreId) {
-      filtered = filtered.filter(item => {
-        const itemGenres = (item as any).media?.metadata?.genres || [];
-        return itemGenres.includes(selectedGenreId);
-      });
+      filtered = filtered.filter(item =>
+        (item.genres || []).some(g => String(g.id) === selectedGenreId)
+      );
     }
-    
+
     if (selectedTagId) {
-      filtered = filtered.filter(item => {
-        const itemTags = (item as any).media?.metadata?.tags || [];
-        return itemTags.includes(selectedTagId);
-      });
+      filtered = filtered.filter(item =>
+        (item.tags || []).some(t => String(t.id) === selectedTagId)
+      );
     }
     
     if (selectedAuthorId) {
