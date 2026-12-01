@@ -662,12 +662,12 @@ function GoogleBooksConfigModal({ visible, onClose }: { visible: boolean; onClos
 
   useEffect(() => {
     if (visible) {
-      storage.getItem(STORAGE_KEYS.GOOGLE_BOOKS_API_KEY).then(val => setKey(val || ''));
+      storage.getItem(STORAGE_KEYS.GOOGLE_BOOKS.API_KEY).then(val => setKey(val || ''));
     }
   }, [visible]);
 
   async function handleSave() {
-    await storage.setItem(STORAGE_KEYS.GOOGLE_BOOKS_API_KEY, key.trim());
+    await storage.setItem(STORAGE_KEYS.GOOGLE_BOOKS.API_KEY, key.trim());
     onClose();
   }
 
@@ -1064,7 +1064,7 @@ export default function SettingsScreen() {
   const [absAutoPlay, setAbsAutoPlay] = useState(true);
 
   useEffect(() => {
-    storage.getItem(STORAGE_KEYS.GOOGLE_BOOKS_API_KEY).then(val => setGbHasKey(!!val));
+    storage.getItem(STORAGE_KEYS.GOOGLE_BOOKS.API_KEY).then(val => setGbHasKey(!!val));
     // Load progress tracking preferences
     setKavitaProgressTracking(kavitaAPI.isProgressTrackingEnabled());
     setAbsProgressTracking(absAPI.getProgressTrackingEnabled());
@@ -1668,7 +1668,7 @@ export default function SettingsScreen() {
         visible={gbModalVisible}
         onClose={() => {
           setGbModalVisible(false);
-          storage.getItem(STORAGE_KEYS.GOOGLE_BOOKS_API_KEY).then(val => setGbHasKey(!!val));
+          storage.getItem(STORAGE_KEYS.GOOGLE_BOOKS.API_KEY).then(val => setGbHasKey(!!val));
         }}
       />
     </View>

@@ -49,7 +49,7 @@ function CircularProgress({ progress, size = 24, strokeWidth = 3 }: { progress: 
         borderRadius: size / 2,
         background: `conic-gradient(${colors.accent} ${progress}%, ${colors.border} ${progress}%)`,
         position: 'relative',
-      }}>
+      } as any}>
         <View style={{
           position: 'absolute',
           top: strokeWidth,

@@ -12,7 +12,7 @@ import { LibraryFactory } from '@/services/LibraryFactory';
 import { LibrarySeriesDetail } from '@/services/LibraryProvider';
 import { useAudioPlayer } from '@/contexts/AudioPlayerContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { Typography, Spacing, Radius, getGenreChipColors } from '@/constants/theme';
+import { Typography, Spacing, Radius, getGenreChipColors, ColorScheme } from '@/constants/theme';
 import { EditMetadataModal } from '@/components/modals/EditMetadataModal';
 import { CoverPickerModal } from '@/components/modals/CoverPickerModal';
 import { MetadataSearchModal } from '@/components/modals/MetadataSearchModal';
@@ -338,7 +338,7 @@ export default function AudiobookPlayerScreen() {
   const displayTags = (displayItem as any).tags || [];
   const displayNarrator = (displayItem as any).narrator ?? (displayItem as any).media?.metadata?.narrator;
   
-  const coverUri = absAPI.getCoverUrl(String(displayItem.id), coverKey);
+  const coverUri = absAPI.getCoverUrl(String(displayItem.id), coverKey > 0);
 
   return (
     <>

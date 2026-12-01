@@ -274,7 +274,7 @@ export default function CollectionsScreen() {
             >
               <Image
                 source={{ uri: coverUrl }}
-                style={styles.pillCover}
+                style={styles.pillCover as any}
                 resizeMode="cover"
               />
               <View style={[styles.pillOverlay, active && styles.pillOverlayActive]}>
@@ -618,7 +618,7 @@ const styles = StyleSheet.create({
   },
   // Bulk action bar
   bulkActionBar: {
-    position: Platform.OS === 'web' ? 'fixed' : 'absolute',
+    position: (Platform.OS === 'web' ? 'fixed' : 'absolute') as any,
     bottom: 0,
     left: 0,
     right: 0,

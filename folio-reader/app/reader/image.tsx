@@ -565,7 +565,7 @@ export default function ImageReaderScreen() {
       })()}
       <WebView
         key={`webview-${chapterId}`}
-        ref={(ref) => {
+        ref={(ref: any) => {
           webViewRef.current = ref;
           console.log('[ImageReader] WebView ref set:', !!ref);
         }}
@@ -578,7 +578,7 @@ export default function ImageReaderScreen() {
         originWhitelist={['*']}
         allowFileAccess
         onLoad={() => console.log('[WebView] onLoad fired')}
-        onError={(e) => console.error('[WebView] onError:', e.nativeEvent)}
+        onError={(e: any) => console.error('[WebView] onError:', e.nativeEvent)}
         onLoadStart={() => console.log('[WebView] onLoadStart fired')}
         onLoadEnd={() => console.log('[WebView] onLoadEnd fired')}
         injectedJavaScriptBeforeContentLoaded={`

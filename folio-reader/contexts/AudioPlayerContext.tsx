@@ -301,7 +301,7 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
 
     // Fire-and-forget server sync so the close button always feels instant
     if (sessionId) {
-      absAPI.closeSession(sessionId, currentPos, duration).catch(() => {});
+      absAPI.closeSession(sessionId, currentPos, duration ?? 0).catch(() => {});
     }
   }, [player]);
 

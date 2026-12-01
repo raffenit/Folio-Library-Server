@@ -112,7 +112,7 @@ function RootLayoutNav() {
   }, [isAuthenticated, isLoading, segments, activeProfile]);
 
   return (
-    <View style={{ flex: 1, height: '100vh', backgroundColor: 'transparent' }}>
+    <View style={{ flex: 1, height: '100vh', backgroundColor: 'transparent' } as any}>
       <StarfieldBackground />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }}>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />

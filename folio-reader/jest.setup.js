@@ -20,6 +20,10 @@ jest.mock('expo-router', () => ({
   },
 }));
 
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+);
+
 // Mock for Storage (SecureStore)
 jest.mock('expo-secure-store', () => ({
   setItemAsync: jest.fn(),

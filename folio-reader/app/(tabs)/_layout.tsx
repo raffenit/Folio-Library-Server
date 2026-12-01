@@ -68,7 +68,7 @@ function TranslucentTabBarBackground() {
           backgroundColor: colors.surface + 'E6',
           backdropFilter: 'blur(12px)',
           WebkitBackdropFilter: 'blur(12px)',
-        }}
+        } as any}
       />
     );
   }
@@ -150,7 +150,7 @@ export default function TabsLayout() {
       <Tabs
       screenOptions={{
         headerShown: false,
-        sceneContainerStyle: { backgroundColor: colors.background },
+        ...({ sceneContainerStyle: { backgroundColor: colors.background } } as any),
         tabBarStyle: {
           backgroundColor: 'transparent',
           borderTopWidth: 0,

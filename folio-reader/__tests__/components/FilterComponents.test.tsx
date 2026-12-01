@@ -101,6 +101,7 @@ describe('FilterComponents', () => {
             onSelectAuthor={() => {}}
             onSelectTag={() => {}}
             onSelectCollection={() => {}}
+            defaultTab="genre"
           />
         </MockThemeProvider>
       );
@@ -148,7 +149,7 @@ describe('FilterComponents', () => {
       expect(getByText('Genre')).toBeTruthy();
     });
     
-    it('shows Clear button when onClearAll is provided', () => {
+    it('shows Reset button when onClearAll is provided', () => {
       const mockClearAll = jest.fn();
       
       const { getByText } = render(
@@ -174,7 +175,7 @@ describe('FilterComponents', () => {
         </MockThemeProvider>
       );
       
-      expect(getByText('Clear')).toBeTruthy();
+      expect(getByText('Reset')).toBeTruthy();
     });
   });
 });

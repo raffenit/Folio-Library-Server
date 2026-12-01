@@ -16,7 +16,7 @@ export const storage = {
   },
 
   async getAllKeys(): Promise<string[]> {
-    return AsyncStorage.getAllKeys();
+    return [...(await AsyncStorage.getAllKeys())];
   },
 
   async multiRemove(keys: string[]): Promise<void> {

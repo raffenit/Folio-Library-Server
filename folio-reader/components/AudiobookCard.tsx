@@ -29,7 +29,7 @@ export function AudiobookCard({ item, onPress, onPlay, isPlaying, cardWidth, onC
     if (!el) return;
     const handler = (e: MouseEvent) => {
       e.preventDefault();
-      onContextMenu(item.id, item.title, e.clientX, e.clientY);
+      onContextMenu(String(item.id), item.title, e.clientX, e.clientY);
     };
     el.addEventListener('contextmenu', handler);
     return () => el.removeEventListener('contextmenu', handler);
@@ -37,7 +37,7 @@ export function AudiobookCard({ item, onPress, onPlay, isPlaying, cardWidth, onC
 
   function handleLongPress(e: GestureResponderEvent) {
     if (onContextMenu) {
-      onContextMenu(item.id, item.title, e.nativeEvent.pageX, e.nativeEvent.pageY);
+      onContextMenu(String(item.id), item.title, e.nativeEvent.pageX, e.nativeEvent.pageY);
     }
   }
 

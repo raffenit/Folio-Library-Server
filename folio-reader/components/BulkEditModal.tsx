@@ -54,7 +54,7 @@ function Chip({
         backgroundColor: selected
           ? colors.accentSoft
           : indeterminate
-          ? colors.warningSoft || 'rgba(255, 193, 7, 0.2)'
+          ? `${colors.warning}33`
           : colors.background,
         borderRadius: Radius.full,
         paddingHorizontal: Spacing.md,

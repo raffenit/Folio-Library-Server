@@ -50,7 +50,7 @@ export function MiniPlayer() {
       shadowColor: colors.cardShadow, shadowOffset: { width: 0, height: -4 },
       shadowOpacity: 0.3, shadowRadius: 8, elevation: 12,
       backdropFilter: 'blur(10px)',
-    }}>
+    } as any}>
       {/* Progress bar - thicker and more prominent */}
       <View style={{ height: 4, backgroundColor: colors.progressTrack }}>
         <View style={{ height: 4, width: `${progress * 100}%` as any, backgroundColor: colors.accent }} />
