@@ -18,11 +18,18 @@ import { credentials, STORAGE_KEYS } from '@/config/credentials';
 export interface KavitaBookInfo {
   pages: number;
   bookTitle?: string;
-  lastReadPage?: number; 
+  lastReadPage?: number;
   chapterId?: number;
-  
+  /** Chapter display name/number from the server */
+  chapterTitle?: string;
+  chapterNumber?: string;
+  seriesName?: string;
+  volumeNumber?: string;
+  isSpecial?: boolean;
+  seriesFormat?: number;
+
   // This allows other properties without errors
-  [key: string]: any; 
+  [key: string]: any;
 }
 
 export interface Library {
@@ -74,6 +81,10 @@ export interface Chapter {
   isSpecial: boolean;
   summary?: string;
   files: ChapterFile[];
+  /** Server-provided ordering; preferred over parsing `number` */
+  sortOrder?: number;
+  minNumber?: number;
+  maxNumber?: number;
 }
 
 export interface ChapterFile {
@@ -153,6 +164,13 @@ export interface ChapterInfo {
   title?: string;
   fileName?: string;
   isSpecial: boolean;
+  /** Server-provided display fields (ChapterInfoDto) */
+  chapterNumber?: string;
+  chapterTitle?: string;
+  seriesName?: string;
+  volumeNumber?: string;
+  seriesTotalPages?: number;
+  seriesTotalPagesRead?: number;
 }
 
 // Format preference order: PDF (4) > EPUB (3) > Archive/CBZ (1) > other
@@ -199,6 +217,79 @@ class KavitaAPI {
     if (data?.results && Array.isArray(data.results)) return data.results;
     if (data?.data && Array.isArray(data.data)) return data.data;
     return [];
+  }
+
+  // ── Series filter queries ──────────────────────────────────────────────────
+  // Kavita v0.8+ exposes POST /api/Series/all-v2 and /api/Series/v2 which take a
+  // SeriesFilterV2Dto body; pagination is via UserParams *query* params (1-based
+  // pageNumber). Unknown body fields are silently ignored, so the legacy flat
+  // {tags:[id]} body returns the full unfiltered list on these endpoints.
+  // Older Kavita only had /api/Series/all with the flat FilterDto body, so we try
+  // both shapes and normalize array / PagedList responses.
+
+  // SeriesFilterField values (Kavita.Models/DTOs/Filtering/v2/FilterFields)
+  private static readonly FIELD_TAGS = 6;
+  private static readonly FIELD_GENRES = 18;
+  // FilterComparison.Contains — "value is within any of the entities"
+  private static readonly CMP_CONTAINS = 5;
+  // SeriesSortField.SortName
+  private static readonly SORT_NAME = 1;
+  // FilterCombination.And
+  private static readonly COMBO_AND = 1;
+
+  private static readonly SERIES_FILTER_V2_ENDPOINTS = ['/api/Series/all-v2', '/api/Series/v2'];
+  private static readonly SERIES_FILTER_LEGACY_ENDPOINTS = ['/api/Series/all', '/api/series/all'];
+
+  /**
+   * Query series filtered by tag or genre ids.
+   * Returns null when every endpoint failed (distinguishes "no matches" from
+   * "API unreachable" so callers like tag deletion don't silently no-op).
+   */
+  private async querySeriesByMetadataIds(
+    field: number,
+    ids: number[],
+    legacyKey: 'tags' | 'genres',
+    page: number,
+    pageSize: number,
+  ): Promise<Series[] | null> {
+    // v2 filter protocol — correct field/comparison/value shape
+    const v2Body = {
+      statements: ids.map(id => ({
+        field,
+        comparison: KavitaAPI.CMP_CONTAINS,
+        value: String(id),
+      })),
+      combination: KavitaAPI.COMBO_AND,
+      sortOptions: { sortField: KavitaAPI.SORT_NAME, isAscending: true },
+      limitTo: 0,
+    };
+    for (const endpoint of KavitaAPI.SERIES_FILTER_V2_ENDPOINTS) {
+      try {
+        const res = await this.client.post(endpoint, v2Body, {
+          params: { pageNumber: page + 1, pageSize },
+        });
+        // PagedList<T> serializes as a bare JSON array; extractArray also
+        // unwraps { results: [...] } just in case.
+        if (Array.isArray(res.data) || Array.isArray(res.data?.results)) {
+          return this.extractArray(res.data);
+        }
+      } catch { /* try next endpoint */ }
+    }
+
+    // Legacy flat FilterDto body — only correct on pre-v2 endpoints
+    const legacyBody = {
+      [legacyKey]: ids,
+      pageNumber: page,
+      pageSize,
+    };
+    for (const endpoint of KavitaAPI.SERIES_FILTER_LEGACY_ENDPOINTS) {
+      try {
+        const res = await this.client.post(endpoint, legacyBody);
+        if (Array.isArray(res.data)) return res.data;
+      } catch { /* try next endpoint */ }
+    }
+
+    return null;
   }
 
   /** Check if a JWT token has expired by decoding its payload */
@@ -866,15 +957,10 @@ class KavitaAPI {
 
   // ── Book (EPUB/PDF) reader ───────────────────────────────────────────────────
 
-  async getBookInfo(chapterId: number, format: number = 1): Promise<KavitaBookInfo> {
-    const key = this.apiKey;
-    // Format: 0=Unknown, 1=Archive(CBZ), 2=Unknown, 3=Epub, 4=PDF
-    // For image-based content (CBZ), use chapterId parameter
-    // For PDF/EPUB, they use different endpoints entirely
-    const param = format === 1 ? 'chapterId' : 'chapterId'; // Both use chapterId for image endpoint
-    const url = `/api/Reader/image?${param}=${chapterId}&pageNum=0&apiKey=${key}`;
-    const response = await this.client.get(url);
-    return response.data;
+  async getBookInfo(chapterId: number): Promise<KavitaBookInfo> {
+    // BookInfoDto: pages, chapterTitle, chapterNumber, seriesName, volumeNumber, isSpecial
+    const response = await this.client.get(`/api/Book/${chapterId}/book-info`);
+    return { ...response.data, chapterId };
   }
 
   async getBookPage(chapterId: number, page: number): Promise<string> {
@@ -1000,7 +1086,7 @@ class KavitaAPI {
   }
 
   async removeGenreFromAllSeries(genreId: number, onProgress?: (done: number, total: number) => void): Promise<void> {
-    const allSeries = await this.getSeriesByGenre(genreId, 0, 500);
+    const allSeries = await this.getAllSeriesByGenre(genreId);
     for (let i = 0; i < allSeries.length; i++) {
       const meta = await this.getSeriesMetadata(allSeries[i].id);
       if (!meta) continue;
@@ -1011,7 +1097,7 @@ class KavitaAPI {
   }
 
   async removeTagFromAllSeries(tagId: number, onProgress?: (done: number, total: number) => void): Promise<void> {
-    const allSeries = await this.getSeriesByTag(tagId, 0, 500);
+    const allSeries = await this.getAllSeriesByTag(tagId);
     for (let i = 0; i < allSeries.length; i++) {
       const meta = await this.getSeriesMetadata(allSeries[i].id);
       if (!meta) continue;
@@ -1021,70 +1107,46 @@ class KavitaAPI {
     }
   }
 
+  /** Fetch every series carrying a genre, across all pages. Throws if the API is unreachable. */
+  private async getAllSeriesByGenre(genreId: number): Promise<Series[]> {
+    return this.getAllSeriesByMetadataIds(KavitaAPI.FIELD_GENRES, [genreId], 'genres');
+  }
+
+  /** Fetch every series carrying a tag, across all pages. Throws if the API is unreachable. */
+  private async getAllSeriesByTag(tagId: number): Promise<Series[]> {
+    return this.getAllSeriesByMetadataIds(KavitaAPI.FIELD_TAGS, [tagId], 'tags');
+  }
+
+  private async getAllSeriesByMetadataIds(
+    field: number,
+    ids: number[],
+    legacyKey: 'tags' | 'genres',
+  ): Promise<Series[]> {
+    const pageSize = 200;
+    const all: Series[] = [];
+    for (let page = 0; ; page++) {
+      const batch = await this.querySeriesByMetadataIds(field, ids, legacyKey, page, pageSize);
+      if (batch === null) {
+        throw new Error(`Could not query series by ${legacyKey} — all Kavita endpoints failed`);
+      }
+      all.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return all;
+  }
+
   async getSeriesByGenre(genreId: number, page = 0, pageSize = 30): Promise<Series[]> {
-    const endpoint = await this.getEndpointForType('series');
-
-    // Try old format first
-    try {
-      const response = await this.client.post(endpoint, {
-        genres: [genreId],
-        pageNumber: page,
-        pageSize,
-      });
-      if (Array.isArray(response.data)) return response.data;
-    } catch (oldErr: any) {
-      console.log('[KavitaAPI] Old genre filter failed:', oldErr.response?.status);
-    }
-
-    // Try FilterDto format (Kavita v0.8+)
-    try {
-      const response = await this.client.post(endpoint, {
-        statements: [{ field: 19, value: genreId.toString(), comparison: 0 }],
-        combination: 1,
-        sortOptions: { sortField: 1, isAscending: true },
-        limitTo: 0,
-        pageNumber: page,
-        pageSize,
-      });
-      if (Array.isArray(response.data)) return response.data;
-    } catch (filterErr: any) {
-      console.log('[KavitaAPI] FilterDto genre filter failed:', filterErr.response?.status);
-    }
-
-    return [];
+    const result = await this.querySeriesByMetadataIds(
+      KavitaAPI.FIELD_GENRES, [genreId], 'genres', page, pageSize,
+    );
+    return result ?? [];
   }
 
   async getSeriesByTag(tagId: number, page = 0, pageSize = 30): Promise<Series[]> {
-    const endpoint = await this.getEndpointForType('series');
-
-    // Try old format first
-    try {
-      const response = await this.client.post(endpoint, {
-        tags: [tagId],
-        pageNumber: page,
-        pageSize,
-      });
-      if (Array.isArray(response.data)) return response.data;
-    } catch (oldErr: any) {
-      console.log('[KavitaAPI] Old tag filter failed:', oldErr.response?.status);
-    }
-
-    // Try FilterDto format (Kavita v0.8+)
-    try {
-      const response = await this.client.post(endpoint, {
-        statements: [{ field: 20, value: tagId.toString(), comparison: 0 }],
-        combination: 1,
-        sortOptions: { sortField: 1, isAscending: true },
-        limitTo: 0,
-        pageNumber: page,
-        pageSize,
-      });
-      if (Array.isArray(response.data)) return response.data;
-    } catch (filterErr: any) {
-      console.log('[KavitaAPI] FilterDto tag filter failed:', filterErr.response?.status);
-    }
-
-    return [];
+    const result = await this.querySeriesByMetadataIds(
+      KavitaAPI.FIELD_TAGS, [tagId], 'tags', page, pageSize,
+    );
+    return result ?? [];
   }
 
   async addGenreToSeries(seriesId: number, genre: { id: number; title: string }): Promise<void> {
