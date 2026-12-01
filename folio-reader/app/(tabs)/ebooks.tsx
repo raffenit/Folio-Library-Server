@@ -236,7 +236,7 @@ function GradientChip({ label, active, colors, onPress, onContextMenu }: {
             paddingVertical: 5,
             backgroundColor: active ? 'transparent' : 'rgba(10, 12, 25, 0.85)',
             background: active ? textGradient : undefined,
-          }}>
+          } as any}>
             <span style={{
               fontSize: Typography.sm,
               fontWeight: active ? Typography.semibold : Typography.medium,
@@ -420,9 +420,9 @@ function CreateChipModal({ visible, type, allSeries, onClose, onCreated }: {
 // ── Compact Filter Row Component (condensed for 2-column layout) ──
 function CompactFilterRow({ label, items, selectedId, onSelect }: {
   label: string;
-  items: FilterItem[];
-  selectedId: string | null;
-  onSelect: (id: string | null) => void;
+  items: { id: string | number; title: string }[];
+  selectedId: string | number | null;
+  onSelect: (id: string | number | null) => void;
 }) {
   const { colors } = useTheme();
   
@@ -1033,7 +1033,7 @@ export default function EbooksScreen() {
         selectedTagId={selectedTagId}
         selectedCollectionId={selectedCollectionId}
         onSelectLibrary={selectLibrary}
-        onSelectGenre={setSelectedGenreId}
+        onSelectGenre={(id) => setSelectedGenreId(id === null ? null : Number(id))}
         onSelectAuthor={(id) => setSelectedAuthorId(id === null ? null : Number(id))}
         onSelectTag={(id) => setSelectedTagId(id === null ? null : Number(id))}
         onSelectCollection={(id) => setSelectedCollectionId(id === null ? null : Number(id))}

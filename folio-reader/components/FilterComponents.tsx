@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, Platform, GestureResponderEvent } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
 import { Typography, Spacing, Radius, getButtonGradient } from '../constants/theme';
 
@@ -13,9 +14,12 @@ interface GradientChipProps {
   active: boolean;
   onPress: () => void;
   onContextMenu?: (x: number, y: number) => void;
+  /** Edit mode: show a small × badge that opens the delete/manage flow */
+  showDeleteBadge?: boolean;
+  onDeletePress?: (x: number, y: number) => void;
 }
 
-export function GradientChip({ label, active, onPress, onContextMenu }: GradientChipProps) {
+export function GradientChip({ label, active, onPress, onContextMenu, showDeleteBadge, onDeletePress }: GradientChipProps) {
   const { colors } = useTheme();
   const ref = React.useRef<View>(null);
 
@@ -32,7 +36,7 @@ export function GradientChip({ label, active, onPress, onContextMenu }: Gradient
     return () => el.removeEventListener('contextmenu', handler);
   }, [onContextMenu]);
 
-  return (
+  const chip = (
     <TouchableOpacity
       ref={ref}
       onPress={onPress}
@@ -69,6 +73,34 @@ export function GradientChip({ label, active, onPress, onContextMenu }: Gradient
       </Text>
     </TouchableOpacity>
   );
+
+  if (!showDeleteBadge || !onDeletePress) return chip;
+
+  return (
+    <View style={{ position: 'relative' }}>
+      {chip}
+      <TouchableOpacity
+        onPress={(e: GestureResponderEvent) => onDeletePress(e.nativeEvent.pageX, e.nativeEvent.pageY)}
+        style={{
+          position: 'absolute',
+          top: -6,
+          right: -6,
+          width: 18,
+          height: 18,
+          borderRadius: 9,
+          backgroundColor: colors.error,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderWidth: 1,
+          borderColor: colors.background,
+        }}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        activeOpacity={0.7}
+      >
+        <Ionicons name="close" size={12} color="#fff" />
+      </TouchableOpacity>
+    </View>
+  );
 }
 
 // ─── Filter Row with Label ──
@@ -79,6 +111,8 @@ interface FilterRowProps<T> {
   onSelect: (id: string | number | null) => void;
   onContextMenu?: (item: T, x: number, y: number) => void;
   getItemName?: (item: T) => string;
+  /** Edit mode: show × badge on each chip that opens the context menu */
+  editing?: boolean;
 }
 
 export function FilterRow<T extends { id: string | number }>({
@@ -88,6 +122,7 @@ export function FilterRow<T extends { id: string | number }>({
   onSelect,
   onContextMenu,
   getItemName,
+  editing = false,
 }: FilterRowProps<T>) {
   const { colors } = useTheme();
   const filterRowRef = React.useRef<View>(null);
@@ -155,6 +190,8 @@ export function FilterRow<T extends { id: string | number }>({
               active={selectedId === item.id}
               onPress={() => onSelect(item.id)}
               onContextMenu={onContextMenu ? (x, y) => onContextMenu(item, x, y) : undefined}
+              showDeleteBadge={editing && !!onContextMenu}
+              onDeletePress={onContextMenu ? (x, y) => onContextMenu(item, x, y) : undefined}
             />
           ))}
         </ScrollView>
@@ -225,6 +262,8 @@ interface FilterRowNoLabelProps<T> {
   getItemName?: (item: T) => string;
   extraChip?: { label: string; onPress: () => void };
   hideAllChip?: boolean;
+  /** Edit mode: show × badge on each chip that opens the context menu */
+  editing?: boolean;
 }
 
 export function FilterRowNoLabel<T extends { id: string | number }>({
@@ -235,6 +274,7 @@ export function FilterRowNoLabel<T extends { id: string | number }>({
   getItemName,
   extraChip,
   hideAllChip = false,
+  editing = false,
 }: FilterRowNoLabelProps<T>) {
   const { colors } = useTheme();
 
@@ -263,6 +303,8 @@ export function FilterRowNoLabel<T extends { id: string | number }>({
           active={selectedId === item.id}
           onPress={() => onSelect(item.id)}
           onContextMenu={onContextMenu ? (x, y) => onContextMenu(item, x, y) : undefined}
+          showDeleteBadge={editing && !!onContextMenu}
+          onDeletePress={onContextMenu ? (x, y) => onContextMenu(item, x, y) : undefined}
         />
       ))}
       {extraChip && <GradientChip label={extraChip.label} active={false} onPress={extraChip.onPress} />}
@@ -407,6 +449,7 @@ export function FilterSection<T extends { id: string | number; title: string }>(
   const [activeTab, setActiveTab] = useState<FilterType>(
     hideLibraryTab && defaultTab === 'library' ? 'collection' : defaultTab
   );
+  const [editing, setEditing] = useState(false);
 
   const hasLibrary = !hideLibraryTab && libraries.length > 0;
 
@@ -459,10 +502,21 @@ export function FilterSection<T extends { id: string | number; title: string }>(
             isLast
           />
         </ScrollView>
-        {onClearAll && (
-          <TouchableOpacity onPress={onClearAll} style={{ paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs }}>
-            <Text style={{ fontSize: 10, color: colors.textMuted }}>Reset</Text>
-          </TouchableOpacity>
+        {(onClearAll || onChipContextMenu) && (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            {onChipContextMenu && (
+              <TouchableOpacity onPress={() => setEditing(e => !e)} style={{ paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs }}>
+                <Text style={{ fontSize: 10, color: editing ? colors.accent : colors.textMuted, fontWeight: editing ? Typography.semibold : Typography.medium }}>
+                  {editing ? 'Done' : 'Edit'}
+                </Text>
+              </TouchableOpacity>
+            )}
+            {onClearAll && (
+              <TouchableOpacity onPress={onClearAll} style={{ paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs }}>
+                <Text style={{ fontSize: 10, color: colors.textMuted }}>Reset</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         )}
       </View>
 
@@ -497,6 +551,7 @@ export function FilterSection<T extends { id: string | number; title: string }>(
             onSelect={onSelectGenre}
             onContextMenu={onChipContextMenu ? (item, x, y) => onChipContextMenu(item, 'genre', x, y) : undefined}
             extraChip={onCreateChip ? { label: '+', onPress: () => onCreateChip('genre') } : undefined}
+            editing={editing}
           />
         )}
         {activeTab === 'author' && (
@@ -513,6 +568,7 @@ export function FilterSection<T extends { id: string | number; title: string }>(
             onSelect={onSelectTag}
             onContextMenu={onChipContextMenu ? (item, x, y) => onChipContextMenu(item, 'tag', x, y) : undefined}
             extraChip={onCreateChip ? { label: '+', onPress: () => onCreateChip('tag') } : undefined}
+            editing={editing}
           />
         )}
         {activeTab === 'collection' && (
