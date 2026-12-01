@@ -260,7 +260,7 @@ export default function EpubReaderScreen() {
   const { colors, fontFamily, activeCustomFontId, customFonts } = useTheme();
   const styles = makeStyles(colors);
   const Colors = colors;
-  const params = useLocalSearchParams<{ chapterId: string; title: string }>();
+  const params = useLocalSearchParams<{ chapterId: string; title: string; page?: string }>();
   const chapterId = Number(params.chapterId);
   const router = useRouter();
 
@@ -282,6 +282,7 @@ export default function EpubReaderScreen() {
   const initialLoadRef = useRef(true);
   const [iframeFocused, setIframeFocused] = useState(false);
   const [toc, setToc] = useState<BookTocEntry[]>([]);
+  const [chapterTitle, setChapterTitle] = useState<string | null>(null);
   const chapterInfoRef = useRef<ChapterInfo | null>(null);
 
   currentPageRef.current = currentPage;
@@ -353,17 +354,29 @@ export default function EpubReaderScreen() {
   useEffect(() => {
     (async () => {
       try {
-        const [info, tocData, lastPage] = await Promise.all([
+        const [info, tocData, lastPage, bookInfo] = await Promise.all([
           kavitaAPI.getChapterInfo(chapterId),
           kavitaAPI.getBookToc(chapterId),
           kavitaAPI.getReadingProgress(chapterId),
+          // book-info carries the real rendered page count + chapter names
+          // that chapter-info leaves at 0 for EPUBs.
+          kavitaAPI.getBookInfo(chapterId).catch(() => null),
         ]);
         chapterInfoRef.current = info;
-        setTotalPages(info.pages || 0);
+        setTotalPages(bookInfo?.pages || info.pages || 0);
         setToc(tocData);
-        await loadPage(lastPage);
+        const chapterName = bookInfo?.chapterTitle || info.chapterTitle;
+        const chapterNum = bookInfo?.chapterNumber || info.chapterNumber;
+        if (chapterName || chapterNum) {
+          setChapterTitle([chapterNum && !chapterName?.includes(chapterNum) ? `Ch. ${chapterNum}` : null, chapterName]
+            .filter(Boolean).join(' — '));
+        }
+        // An explicit page (e.g. TOC navigation) wins over the saved position.
+        const tocPage = params.page != null ? Number(params.page) : NaN;
+        await loadPage(Number.isFinite(tocPage) && tocPage >= 0 ? tocPage : lastPage);
       } catch (e) { console.error(e); }
     })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapterId]);
 
   // Track reading session for stats
@@ -491,7 +504,7 @@ export default function EpubReaderScreen() {
             <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
           <View style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={styles.headerTitle} numberOfLines={1}>{params.title}</Text>
+            <Text style={styles.headerTitle} numberOfLines={1}>{chapterTitle || params.title}</Text>
             {currentSectionTitle && !audioPlaying && (
               <Text style={styles.headerSubtitle} numberOfLines={1}>{currentSectionTitle}</Text>
             )}
@@ -590,7 +603,9 @@ export default function EpubReaderScreen() {
                 Page {visualPage + 1} of {totalVisualPages}
               </Text>
               <Text style={{ color: colors.textPrimary, fontWeight: 'bold', fontSize: 13 }}>
-                Chapter {currentPage + 1} of {totalPages}
+                {totalPages > 0
+                  ? `Chapter ${currentPage + 1} of ${totalPages}`
+                  : `Section ${currentPage + 1}`}
               </Text>
             </TouchableOpacity>
 

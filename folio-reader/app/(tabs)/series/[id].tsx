@@ -31,15 +31,41 @@ import { EditMetadataModal } from '@/components/modals/EditMetadataModal';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-/** Flatten all volumes into a sorted chapter list. */
+/** Numeric sort key for a chapter — prefers server ordering fields over parsing `number`. */
+function chapterOrderKey(ch: LibraryChapter): number {
+  if (typeof ch.sortOrder === 'number' && !Number.isNaN(ch.sortOrder)) return ch.sortOrder;
+  if (typeof ch.minNumber === 'number' && !Number.isNaN(ch.minNumber)) return ch.minNumber;
+  const parsed = parseFloat(String(ch.number));
+  return Number.isNaN(parsed) ? Number.MAX_SAFE_INTEGER : parsed;
+}
+
+/** Flatten volumes into a chapter list, sorted within each volume (server order preserved). */
 export function flatChapters(volumes: LibraryVolume[]) {
   const result: { chapter: LibraryChapter; volume: LibraryVolume }[] = [];
   volumes.forEach((vol) => {
-    vol.chapters?.forEach((ch) => {
-      result.push({ chapter: ch, volume: vol });
+    const sorted = [...(vol.chapters || [])].sort((a, b) => {
+      // Specials (prologues, extras) always sort last within a volume
+      if (!!a.isSpecial !== !!b.isSpecial) return a.isSpecial ? 1 : -1;
+      const d = chapterOrderKey(a) - chapterOrderKey(b);
+      if (d !== 0) return d;
+      return String(a.title || '').localeCompare(String(b.title || ''));
     });
+    sorted.forEach((ch) => result.push({ chapter: ch, volume: vol }));
   });
-  return result.sort((a, b) => Number(a.chapter.number) - Number(b.chapter.number));
+  return result;
+}
+
+/** Human-readable chapter label: title, else range, else normalized number. */
+export function chapterLabel(chapter: LibraryChapter): string {
+  const title = chapter.title?.trim();
+  if (title) return title;
+  const range = chapter.range?.trim();
+  if (range) return `Chapters ${range}`;
+  const num = Number(chapter.number);
+  if (chapter.number != null && String(chapter.number).trim() !== '' && !Number.isNaN(num)) {
+    return `Chapter ${num}`;
+  }
+  return 'Chapter';
 }
 
 /** Pick first unfinished chapter, or last one if all done. */
@@ -47,7 +73,11 @@ function pickResumeChapter(volumes: LibraryVolume[]): { chapter: LibraryChapter;
   const all = flatChapters(volumes);
   if (all.length === 0) return null;
   for (const item of all) {
-    const pct = item.chapter.pages > 0 ? item.chapter.pagesRead / item.chapter.pages : 0;
+    // EPUB chapters often report pages=0 — any recorded progress means "opened",
+    // so treat them as done for resume purposes rather than always resuming at 1.
+    const pct = item.chapter.pages > 0
+      ? item.chapter.pagesRead / item.chapter.pages
+      : (item.chapter.pagesRead > 0 ? 1 : 0);
     if (pct < 1) return item;
   }
   return all[all.length - 1] ?? null;
@@ -175,7 +205,7 @@ export default function SeriesDetailScreen() {
         );
         if (match) {
           // Fetch full item details
-          absAPI.getLibraryItem(match.id).then(item => {
+          absAPI.getLibraryItem(String(match.id)).then(item => {
             setMatchingAudiobook(item);
           }).catch(() => setMatchingAudiobook(null));
         } else {
@@ -261,7 +291,7 @@ export default function SeriesDetailScreen() {
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={isLargeScreen ? styles.heroRow : styles.heroSmall}>
           {/* Cover Section */}
-          <View style={isLargeScreen ? styles.coverSidebarWrap : styles.coverSmallWrap}>
+          <View style={(isLargeScreen ? styles.coverSidebarWrap : styles.coverSmallWrap) as any}>
             <TouchableOpacity onPress={() => setCoverPickerVisible(true)} activeOpacity={0.85}>
               <Image 
                 key={coverKey} 
@@ -490,7 +520,7 @@ export default function SeriesDetailScreen() {
                 expanded={summaryExpanded} 
                 style={styles.summary} 
               />
-              {(detail.summary || detail.description)?.length > 200 && (
+              {((detail.summary || detail.description)?.length ?? 0) > 200 && (
                 <Text style={styles.summaryToggle}>{summaryExpanded ? 'Show less' : 'Read more'}</Text>
               )}
             </TouchableOpacity>
@@ -592,8 +622,8 @@ export default function SeriesDetailScreen() {
                   {/* Chapters in this volume */}
                   {volumeChapters.map(({ chapter, volume: chVolume }) => {
                     const chProgress = chapter.pages > 0 ? (chapter.pagesRead / chapter.pages) * 100 : 0;
-                    const chLabel = chapter.title || `Chapter ${chapter.number}`;
-                    
+                    const chLabel = chapterLabel(chapter);
+
                     return (
                       <TouchableOpacity
                         key={chapter.id}
@@ -604,7 +634,9 @@ export default function SeriesDetailScreen() {
                         <View style={styles.chapterLeft}>
                           <Text style={styles.chapterNum}>{chLabel}</Text>
                           <View style={styles.chapterMeta}>
-                            <Text style={styles.chapterPages}>{chapter.pages} pages</Text>
+                            {chapter.pages > 0 && (
+                              <Text style={styles.chapterPages}>{chapter.pages} pages</Text>
+                            )}
                           </View>
                         </View>
                         <View style={styles.chapterRight}>

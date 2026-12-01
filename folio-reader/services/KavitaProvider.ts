@@ -1,4 +1,4 @@
-import { kavitaAPI } from './kavitaAPI';
+import { kavitaAPI, chapterEffectiveFormat } from './kavitaAPI';
 import { 
   LibraryProvider, 
   LibrarySeriesDetail, 
@@ -103,7 +103,12 @@ export class KavitaProvider implements LibraryProvider {
           pagesRead: c.pagesRead,
           coverImage: c.coverImage,
           volumeId: v.id,
-          format: c.files?.[0]?.format ?? 0
+          format: chapterEffectiveFormat(c),
+          range: c.range,
+          isSpecial: c.isSpecial,
+          sortOrder: c.sortOrder,
+          minNumber: c.minNumber,
+          maxNumber: c.maxNumber,
         }))
       }))
     };
