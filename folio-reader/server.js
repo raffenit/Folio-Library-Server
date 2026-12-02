@@ -25,7 +25,40 @@ const MIME_TYPES = {
   '.otf': 'font/otf',
 };
 
-function serveStaticFile(res, filePath) {
+function serveHtml(res, filePath, cacheControl = 'no-cache, no-store, must-revalidate') {
+  fs.readFile(filePath, (err, data) => {
+    if (err) {
+      res.writeHead(500);
+      res.end('Server error');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'text/html',
+      'Cache-Control': cacheControl,
+    });
+    res.end(data);
+  });
+}
+
+function serveStaticFile(res, filePath, pathname) {
+  // The service worker and manifest must always be fresh so the browser
+  // notices updates. Handle them before the generic static path.
+  if (pathname === '/sw.js' || pathname === '/manifest.json') {
+    fs.readFile(filePath, (err, data) => {
+      if (err) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': pathname === '/sw.js' ? 'application/javascript' : 'application/json',
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+      });
+      res.end(data);
+    });
+    return;
+  }
+
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
 
@@ -33,15 +66,7 @@ function serveStaticFile(res, filePath) {
     if (err) {
       if (err.code === 'ENOENT') {
         // File not found - serve index.html for SPA routing
-        fs.readFile(path.join(STATIC_DIR, 'index.html'), (err, data) => {
-          if (err) {
-            res.writeHead(404);
-            res.end('Not found');
-            return;
-          }
-          res.writeHead(200, { 'Content-Type': 'text/html' });
-          res.end(data);
-        });
+        serveHtml(res, path.join(STATIC_DIR, 'index.html'));
       } else {
         res.writeHead(500);
         res.end('Server error');
@@ -186,8 +211,13 @@ const server = http.createServer((req, res) => {
   }
 
   // Serve static files
-  let filePath = path.join(STATIC_DIR, parsedUrl.pathname === '/' ? 'index.html' : parsedUrl.pathname);
-  serveStaticFile(res, filePath);
+  const pathname = parsedUrl.pathname === '/' ? '/index.html' : parsedUrl.pathname;
+  let filePath = path.join(STATIC_DIR, pathname === '/index.html' ? 'index.html' : pathname);
+  if (pathname === '/index.html') {
+    serveHtml(res, filePath);
+    return;
+  }
+  serveStaticFile(res, filePath, pathname);
 });
 
 server.listen(PORT, () => {
