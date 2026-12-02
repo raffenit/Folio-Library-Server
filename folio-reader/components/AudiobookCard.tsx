@@ -60,7 +60,7 @@ export function AudiobookCard({ item, onPress, onPlay, isPlaying, cardWidth, onC
       {...(Platform.OS === 'web' ? { className: 'audiobook-card-hover' } : {})}
     >
       <View style={{ aspectRatio: 1, width: '100%', overflow: 'hidden' }}>
-        <Image source={coverSource} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+        <Image source={coverSource} style={{ width: '100%', height: '100%' }} resizeMode="cover" fadeDuration={200} />
         {/* Hover title overlay - web only */}
         {Platform.OS === 'web' && (
           <View style={styles.hoverOverlay} pointerEvents="none">
