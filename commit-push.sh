@@ -42,4 +42,12 @@ else
     echo "Local backup not found at $BACKUP"
 fi
 
+# Push to deploy remote (triggers post-receive auto-deploy on frankenstein)
+if git remote get-url deploy > /dev/null 2>&1; then
+    echo "Pushing to deploy remote (auto-deploy)..."
+    git push deploy "$BRANCH"
+else
+    echo "No 'deploy' remote configured - skipping auto-deploy."
+fi
+
 echo "Done!"
