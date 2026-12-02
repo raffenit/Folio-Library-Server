@@ -25,6 +25,7 @@ import { exportProfiles, importProfiles, downloadBackupFile, loadBackupFile } fr
 import { Ionicons } from '@expo/vector-icons';
 import { discoverServers, quickDiscover, DiscoveredServer } from '@/services/serverDiscovery';
 import { useRouter } from 'expo-router';
+import Constants from 'expo-constants';
 import TabHeader from '../../components/TabHeader';
 
 interface SettingRowProps {
@@ -1642,7 +1643,11 @@ export default function SettingsScreen() {
             <SettingRow
               icon="information-circle-outline"
               label="Folio"
-              value="v1.1.2"
+              value={(() => {
+                const v = Constants.expoConfig?.version ?? 'unknown';
+                const sha = process.env.EXPO_PUBLIC_APP_GIT_SHA;
+                return `v${v}${sha && sha !== 'unknown' ? ` · ${sha}` : ''}`;
+              })()}
             />
           </View>
         </View>
