@@ -52,6 +52,9 @@ export const SeriesCard = React.memo(function SeriesCard({ series, onPress, onCo
     // Use &v= since getCoverUrl already has ?seriesId=...&apiKey=...&t=...
     return coverVersion ? `${baseUrl}&v=${coverVersion}` : baseUrl;
   }, [provider, series.id, coverVersion]);
+  // Stable source object — a fresh {uri} literal each render makes the
+  // web Image re-fetch the cover on every card re-render.
+  const coverSource = useMemo(() => ({ uri: coverUrl }), [coverUrl]);
   const containerRef = useRef<View>(null);
 
   useEffect(() => {
@@ -97,7 +100,7 @@ export const SeriesCard = React.memo(function SeriesCard({ series, onPress, onCo
     >
       <View style={[styles.coverContainer, { backgroundColor: Platform.OS === 'web' ? colors.overlay : colors.surface, backdropFilter: Platform.OS === 'web' ? 'blur(8px)' : undefined } as any]}>
         <Image
-          source={{ uri: coverUrl }}
+          source={coverSource}
           style={styles.cover}
           resizeMode="cover"
         />
@@ -150,6 +153,7 @@ export const SeriesCardLarge = React.memo(function SeriesCardLarge({ series, onP
     // Use &v= since getCoverUrl already has ?seriesId=...&apiKey=...&t=...
     return coverVersion ? `${baseUrl}&v=${coverVersion}` : baseUrl;
   }, [provider, realId, coverVersion]);
+  const coverSource = useMemo(() => ({ uri: coverUrl }), [coverUrl]);
   const containerRef = useRef<View>(null);
 
   useEffect(() => {
@@ -180,7 +184,7 @@ export const SeriesCardLarge = React.memo(function SeriesCardLarge({ series, onP
       activeOpacity={0.8}
     >
       <View style={{ position: 'relative' }}>
-        <Image source={{ uri: coverUrl }} style={styles.coverLarge} resizeMode="cover" />
+        <Image source={coverSource} style={styles.coverLarge} resizeMode="cover" />
         {isAbs && (
           <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: colors.accent, paddingVertical: 2, alignItems: 'center' }}>
             <Ionicons name="headset" size={10} color={colors.textOnAccent} />

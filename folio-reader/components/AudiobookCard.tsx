@@ -21,6 +21,7 @@ export function AudiobookCard({ item, onPress, onPlay, isPlaying, cardWidth, onC
   const progressPct = item.progress ? Math.round(item.progress * 100) : 0;
   const provider = LibraryFactory.getProvider('abs');
   const coverUri = (provider as any).getCoverUrl?.(item.id) || '';
+  const coverSource = React.useMemo(() => ({ uri: coverUri }), [coverUri]);
   const cardRef = React.useRef<View>(null);
 
   React.useEffect(() => {
@@ -59,7 +60,7 @@ export function AudiobookCard({ item, onPress, onPlay, isPlaying, cardWidth, onC
       {...(Platform.OS === 'web' ? { className: 'audiobook-card-hover' } : {})}
     >
       <View style={{ aspectRatio: 1, width: '100%', overflow: 'hidden' }}>
-        <Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+        <Image source={coverSource} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
         {/* Hover title overlay - web only */}
         {Platform.OS === 'web' && (
           <View style={styles.hoverOverlay} pointerEvents="none">

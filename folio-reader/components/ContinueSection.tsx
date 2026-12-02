@@ -107,6 +107,7 @@ function ContinueCard({
   const { colors } = useTheme();
   const ref = React.useRef<View>(null);
   const [isHovered, setIsHovered] = React.useState(false);
+  const coverSource = React.useMemo(() => ({ uri: item.coverUrl }), [item.coverUrl]);
 
   // Web context menu support
   React.useEffect(() => {
@@ -153,7 +154,7 @@ function ContinueCard({
     >
       {/* Cover image on left */}
       <View style={{ width: 70, height: '100%', position: 'relative' }}>
-        <Image source={{ uri: item.coverUrl }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+        <Image source={coverSource} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
         
         {/* Circular progress indicator */}
         {showProgressBar && (
