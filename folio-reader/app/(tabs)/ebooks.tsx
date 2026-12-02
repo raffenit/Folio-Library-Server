@@ -1029,7 +1029,7 @@ export default function EbooksScreen() {
     </View>
   ), [isSelectionMode, router, toggleSelection, selectedIds, openMenu, cardWidth, colors.accent, colors.textOnAccent, coverVersion]);
 
-  if (authLoading || loading) {
+  if (authLoading) {
     return (
       <View style={{ flex: 1, backgroundColor: 'transparent', justifyContent: 'center', alignItems: 'center' }}>
         <ActivityIndicator color={colors.accent} size="large" />
@@ -1037,7 +1037,9 @@ export default function EbooksScreen() {
     );
   }
 
-  if (!kavitaAPI.hasCredentials()) {
+  // Only block on missing credentials once the first fetch has settled —
+  // otherwise the setup prompt could flash while credentials initialize.
+  if (!kavitaAPI.hasCredentials() && !loading) {
     return <SetupPrompt />;
   }
 
@@ -1141,7 +1143,22 @@ export default function EbooksScreen() {
           seriesLoading && recentSeries.length > 0 ? <ActivityIndicator color={colors.accent} /> : null
         }
         ListEmptyComponent={
-          !seriesLoading ? (
+          seriesLoading && series.length === 0 ? (
+            // Skeleton grid — same footprint as real cards so layout doesn't jump
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: Spacing.base, gap: Spacing.sm }}>
+              {Array.from({ length: (numColumns || 3) * 3 }).map((_, i) => (
+                <View key={i} style={{
+                  width: cardWidth,
+                  height: Math.round(cardWidth * 1.55),
+                  backgroundColor: colors.surface,
+                  borderRadius: Radius.md,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  opacity: 0.6,
+                }} />
+              ))}
+            </View>
+          ) : !seriesLoading ? (
             <View style={{ alignItems: 'center', paddingTop: 40, paddingHorizontal: Spacing.xl, gap: Spacing.md }}>
               <Ionicons name="library-outline" size={48} color={colors.textMuted} />
               <Text style={{ fontSize: Typography.xl, fontWeight: Typography.bold, color: colors.textPrimary }}>No series found</Text>

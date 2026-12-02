@@ -32,13 +32,14 @@ let html = fs.readFileSync(indexPath, 'utf8');
 const pwaTags = `
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#0d0d12" />
+    <meta name="color-scheme" content="dark" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Folio" />
     <link rel="apple-touch-icon" href="/assets/icon.png" />
     <style>
-      html, body { background-color: #0d0d12; }
+      html, body, #root { background-color: #0d0d12; }
       body { margin: 0; padding: 0; }
     </style>`;
 
