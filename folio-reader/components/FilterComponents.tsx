@@ -417,7 +417,7 @@ interface FilterSectionProps<T extends { id: string | number; title: string }> {
   defaultTab?: FilterType;
   hideLibraryTab?: boolean;
   // Optional handlers for ebooks context menu features
-  onChipContextMenu?: (item: T, type: 'genre' | 'tag', x: number, y: number) => void;
+  onChipContextMenu?: (item: T, type: 'genre' | 'tag' | 'author', x: number, y: number) => void;
   onCreateChip?: (type: 'genre' | 'tag') => void;
   // Optional clear all handler
   onClearAll?: () => void;
@@ -559,6 +559,8 @@ export function FilterSection<T extends { id: string | number; title: string }>(
             items={authors}
             selectedId={selectedAuthorId}
             onSelect={onSelectAuthor}
+            onContextMenu={onChipContextMenu ? (item, x, y) => onChipContextMenu(item, 'author', x, y) : undefined}
+            editing={editing}
           />
         )}
         {activeTab === 'tag' && (

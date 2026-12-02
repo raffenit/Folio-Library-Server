@@ -32,7 +32,7 @@ export interface ChipContextMenuPosition {
   y: number;
 }
 
-export type ChipType = 'genre' | 'tag';
+export type ChipType = 'genre' | 'tag' | 'author';
 
 interface Props {
   visible: boolean;
@@ -93,6 +93,8 @@ export default function GenreTagContextMenu({
       const onProgress = (d: number, t: number) => setProgress({ done: d, total: t });
       if (itemType === 'genre') {
         await kavitaAPI.removeGenreFromAllSeries(itemId, onProgress);
+      } else if (itemType === 'author') {
+        await kavitaAPI.removeAuthorFromAllSeries(itemId, onProgress);
       } else {
         await kavitaAPI.removeTagFromAllSeries(itemId, onProgress);
       }
@@ -118,6 +120,8 @@ export default function GenreTagContextMenu({
       for (const seriesId of selectedSeriesIds) {
         if (itemType === 'genre') {
           await kavitaAPI.addGenreToSeries(seriesId, item);
+        } else if (itemType === 'author') {
+          await kavitaAPI.addAuthorToSeries(seriesId, item);
         } else {
           await kavitaAPI.addTagToSeries(seriesId, item);
         }
@@ -147,7 +151,7 @@ export default function GenreTagContextMenu({
       <View style={[styles.menu, { width: MENU_W, top, left, backgroundColor: colors.surface, borderColor: colors.border, shadowColor: colors.cardShadow }]}>
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
           <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>
-            {itemType === 'genre' ? 'Genre' : 'Tag'}: {itemTitle}
+            {itemType === 'genre' ? 'Genre' : itemType === 'author' ? 'Author' : 'Tag'}: {itemTitle}
           </Text>
           <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
             <Ionicons name="close" size={16} color={colors.textMuted} />

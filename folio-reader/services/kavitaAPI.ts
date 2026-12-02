@@ -229,6 +229,7 @@ class KavitaAPI {
 
   // SeriesFilterField values (Kavita.Models/DTOs/Filtering/v2/FilterFields)
   private static readonly FIELD_TAGS = 6;
+  private static readonly FIELD_WRITERS = 17;
   private static readonly FIELD_GENRES = 18;
   // FilterComparison.Contains — "value is within any of the entities"
   private static readonly CMP_CONTAINS = 5;
@@ -248,9 +249,9 @@ class KavitaAPI {
   private async querySeriesByMetadataIds(
     field: number,
     ids: number[],
-    legacyKey: 'tags' | 'genres',
-    page: number,
-    pageSize: number,
+    legacyKey?: 'tags' | 'genres',
+    page: number = 0,
+    pageSize: number = 30,
   ): Promise<Series[] | null> {
     // v2 filter protocol — correct field/comparison/value shape
     const v2Body = {
@@ -276,7 +277,11 @@ class KavitaAPI {
       } catch { /* try next endpoint */ }
     }
 
-    // Legacy flat FilterDto body — only correct on pre-v2 endpoints
+    // Legacy flat FilterDto body — only correct on pre-v2 endpoints.
+    // Skipped when legacyKey is undefined (e.g. writers): the legacy
+    // endpoint would ignore the unknown field and return ALL series,
+    // which callers like author deletion must never treat as a match.
+    if (!legacyKey) return null;
     const legacyBody = {
       [legacyKey]: ids,
       pageNumber: page,
@@ -1120,14 +1125,14 @@ class KavitaAPI {
   private async getAllSeriesByMetadataIds(
     field: number,
     ids: number[],
-    legacyKey: 'tags' | 'genres',
+    legacyKey?: 'tags' | 'genres',
   ): Promise<Series[]> {
     const pageSize = 200;
     const all: Series[] = [];
     for (let page = 0; ; page++) {
       const batch = await this.querySeriesByMetadataIds(field, ids, legacyKey, page, pageSize);
       if (batch === null) {
-        throw new Error(`Could not query series by ${legacyKey} — all Kavita endpoints failed`);
+        throw new Error(`Could not query series by filter field ${field} — all Kavita endpoints failed`);
       }
       all.push(...batch);
       if (batch.length < pageSize) break;
@@ -1147,6 +1152,40 @@ class KavitaAPI {
       KavitaAPI.FIELD_TAGS, [tagId], 'tags', page, pageSize,
     );
     return result ?? [];
+  }
+
+  /**
+   * Series filtered by writer/author id via the v2 Writers filter field.
+   * No legacy fallback: the pre-v2 endpoint has no writers filter and
+   * would return the unfiltered list.
+   */
+  async getSeriesByAuthor(authorId: number, page = 0, pageSize = 30): Promise<Series[]> {
+    const result = await this.querySeriesByMetadataIds(
+      KavitaAPI.FIELD_WRITERS, [authorId], undefined, page, pageSize,
+    );
+    return result ?? [];
+  }
+
+  /** Remove a writer from the metadata of every series that has it. */
+  async removeAuthorFromAllSeries(authorId: number, onProgress?: (done: number, total: number) => void): Promise<void> {
+    const allSeries = await this.getAllSeriesByMetadataIds(KavitaAPI.FIELD_WRITERS, [authorId]);
+    for (let i = 0; i < allSeries.length; i++) {
+      const meta = await this.getSeriesMetadata(allSeries[i].id);
+      if (!meta?.writers) continue;
+      const updated = { ...meta, writers: meta.writers.filter(w => w.id !== authorId) };
+      await this.updateSeriesMetadata(updated);
+      onProgress?.(i + 1, allSeries.length);
+    }
+  }
+
+  /** Add a writer to a series' metadata if not already present. */
+  async addAuthorToSeries(seriesId: number, author: { id: number; title: string }): Promise<void> {
+    const meta = await this.getSeriesMetadata(seriesId);
+    if (!meta) return;
+    const writers = meta.writers ?? [];
+    if (writers.some(w => w.id === author.id || w.name.toLowerCase() === author.title.toLowerCase())) return;
+    const updated = { ...meta, writers: [...writers, { id: author.id, name: author.title }] };
+    await this.updateSeriesMetadata(updated);
   }
 
   async addGenreToSeries(seriesId: number, genre: { id: number; title: string }): Promise<void> {

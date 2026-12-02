@@ -777,6 +777,8 @@ export default function EbooksScreen() {
         raw = await kavitaAPI.getSeriesByGenre(selectedGenreId, pageNum, pageSize);
       } else if (selectedTagId !== null) {
         raw = await kavitaAPI.getSeriesByTag(selectedTagId, pageNum, pageSize);
+      } else if (selectedAuthorId !== null) {
+        raw = await kavitaAPI.getSeriesByAuthor(selectedAuthorId, pageNum, pageSize);
       } else if (selectedLibraryId !== null) {
         raw = await kavitaAPI.getSeriesForLibrary(selectedLibraryId, pageNum, pageSize);
       } else {
@@ -796,7 +798,7 @@ export default function EbooksScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selectedGenreId, selectedTagId, selectedLibraryId, selectedCollectionId]);
+  }, [selectedGenreId, selectedTagId, selectedLibraryId, selectedCollectionId, selectedAuthorId]);
 
   function selectLibrary(idRaw: string | number | null) {
     const id = idRaw === null ? null : Number(idRaw);
@@ -1033,10 +1035,10 @@ export default function EbooksScreen() {
         selectedTagId={selectedTagId}
         selectedCollectionId={selectedCollectionId}
         onSelectLibrary={selectLibrary}
-        onSelectGenre={(id) => setSelectedGenreId(id === null ? null : Number(id))}
-        onSelectAuthor={(id) => setSelectedAuthorId(id === null ? null : Number(id))}
-        onSelectTag={(id) => setSelectedTagId(id === null ? null : Number(id))}
-        onSelectCollection={(id) => setSelectedCollectionId(id === null ? null : Number(id))}
+        onSelectGenre={(id) => { setSelectedGenreId(id === null ? null : Number(id)); setSelectedAuthorId(null); setSelectedTagId(null); setSelectedCollectionId(null); }}
+        onSelectAuthor={(id) => { setSelectedAuthorId(id === null ? null : Number(id)); setSelectedGenreId(null); setSelectedTagId(null); setSelectedCollectionId(null); }}
+        onSelectTag={(id) => { setSelectedTagId(id === null ? null : Number(id)); setSelectedGenreId(null); setSelectedAuthorId(null); setSelectedCollectionId(null); }}
+        onSelectCollection={(id) => { setSelectedCollectionId(id === null ? null : Number(id)); setSelectedGenreId(null); setSelectedAuthorId(null); setSelectedTagId(null); }}
         onChipContextMenu={(item, type, x, y) => openChipMenu({ id: Number(item.id), title: item.title }, type, x, y)}
         onCreateChip={(type) => setCreateChipModal({ visible: true, type })}
         onClearAll={() => {
@@ -1225,6 +1227,9 @@ export default function EbooksScreen() {
           if (chipMenu.itemType === 'genre') {
             setGenres(prev => prev.filter(g => g.id !== id));
             if (selectedGenreId === id) setSelectedGenreId(null);
+          } else if (chipMenu.itemType === 'author') {
+            setAuthors(prev => prev.filter(a => a.id !== id));
+            if (selectedAuthorId === id) setSelectedAuthorId(null);
           } else {
             setTags(prev => prev.filter(t => t.id !== id));
             if (selectedTagId === id) setSelectedTagId(null);
