@@ -569,7 +569,8 @@ export default function EbooksScreen() {
   const [series, setSeries] = useState<Series[]>([]);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
-  const [totalSeries, setTotalSeries] = useState<number | null>(null);
+  // Seed from the API singleton so the count survives tab remounts without blinking
+  const [totalSeries, setTotalSeries] = useState<number | null>(() => kavitaAPI.getLastSeriesTotal());
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -775,7 +776,9 @@ export default function EbooksScreen() {
 
   const fetchSeries = useCallback(async (pageNum: number, reset: boolean) => {
     setSeriesLoading(true);
-    kavitaAPI.clearLastSeriesTotal();
+    // Only reset-fetches clear the total — continuation pages may lack the
+    // pagination header and would otherwise wipe a good total mid-scroll.
+    if (reset) kavitaAPI.clearLastSeriesTotal();
     try {
       const pageSize = 30;
       let raw: Series[] = [];
@@ -789,6 +792,7 @@ export default function EbooksScreen() {
           setSeries(raw);
           setHasMore(false);
           setPage(0);
+          setTotalSeries(raw.length);
         }
         setSeriesLoading(false);
         return;
@@ -810,7 +814,12 @@ export default function EbooksScreen() {
       }
       setHasMore(raw.length === pageSize);
       setPage(pageNum);
-      setTotalSeries(kavitaAPI.getLastSeriesTotal());
+      setTotalSeries(prev => {
+        const t = kavitaAPI.getLastSeriesTotal();
+        // Continuation pages without a pagination header keep the last known
+        // total rather than falling back to the loaded-item count.
+        return t !== null ? t : (reset ? null : prev);
+      });
     } catch {
       // Failed to fetch series
     } finally {
