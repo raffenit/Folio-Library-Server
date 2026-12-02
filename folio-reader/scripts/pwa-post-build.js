@@ -61,5 +61,19 @@ html = html.replace('</head>', `${pwaTags}\n  </head>`);
 // Inject SW registration before </body>
 html = html.replace('</body>', `${swScript}\n</body>`);
 
+// Inject a static splash inside #root so the first paint is branded dark
+// instead of a blank flash. React's createRoot replaces #root's children on mount.
+const splash = `
+    <div style="position:fixed;inset:0;background:#0d0d12;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;">
+      <img src="/assets/folio-logo-splash.png" width="96" height="96" alt="Folio" />
+      <div style="color:#e8e6df;font-family:Georgia,'Times New Roman',serif;font-size:28px;letter-spacing:0.5px;">Folio</div>
+    </div>`;
+const rootOpen = html.match(/<div id="root">/);
+if (rootOpen) {
+  html = html.replace('<div id="root">', `<div id="root">${splash}`);
+} else {
+  console.warn('pwa-post-build: could not find <div id="root"> — splash not injected');
+}
+
 fs.writeFileSync(indexPath, html);
-console.log('Patched dist/index.html with PWA meta tags and SW registration');
+console.log('Patched dist/index.html with PWA meta tags, SW registration, and splash screen');
