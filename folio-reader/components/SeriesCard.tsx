@@ -98,7 +98,7 @@ export const SeriesCard = React.memo(function SeriesCard({ series, onPress, onCo
       activeOpacity={0.85}
       {...(Platform.OS === 'web' ? { className: 'series-card-hover' } : {})}
     >
-      <View style={[styles.coverContainer, { backgroundColor: Platform.OS === 'web' ? colors.overlay : colors.surface, backdropFilter: Platform.OS === 'web' ? 'blur(8px)' : undefined } as any]}>
+      <View style={[styles.coverContainer, { backgroundColor: Platform.OS === 'web' ? colors.overlay : colors.surface } as any]}>
         <Image
           source={coverSource}
           style={styles.cover}

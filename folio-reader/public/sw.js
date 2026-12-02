@@ -26,18 +26,29 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Pass through cross-origin calls, APIs, and client-side SPA routes
-  if (url.origin !== location.origin || url.pathname.includes('/api/') || url.pathname.includes('/proxy') || url.pathname.includes('/dynamic-proxy') || (!url.pathname.includes('.') && url.pathname !== '/')) {
+  if (url.origin !== location.origin) return;
+
+  // Stale-while-revalidate for navigations: serve the cached app shell
+  // instantly (no white flash while the network fetch is in flight) and
+  // refresh the cache in the background for the next load.
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      caches.match('/index.html').then((cached) => {
+        const network = fetch(request).then((response) => {
+          if (response && response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE).then((cache) => cache.put('/index.html', clone));
+          }
+          return response;
+        }).catch(() => cached);
+        return cached || network;
+      })
+    );
     return;
   }
 
-  // Network-first for navigation requests so the app always gets fresh HTML
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request).catch(() => {
-        return caches.match('/index.html').then(res => res || caches.match('/'));
-      })
-    );
+  // Pass through APIs and client-side SPA route requests
+  if (url.pathname.includes('/api/') || url.pathname.includes('/proxy') || url.pathname.includes('/dynamic-proxy') || (!url.pathname.includes('.') && url.pathname !== '/')) {
     return;
   }
 
