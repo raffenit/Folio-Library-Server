@@ -214,14 +214,18 @@ class KavitaAPI {
    * (JSON body), not the payload. Capture the total so the UI can show a
    * real series count instead of the number of items loaded so far.
    */
-  private capturePaginationTotal(headers: any): void {
+  private capturePaginationTotal(headers: any): number | null {
     const raw = headers?.['x-pagination'];
-    if (!raw || typeof raw !== 'string') return;
+    if (!raw || typeof raw !== 'string') return null;
     try {
       const p = JSON.parse(raw);
       const total = p.totalCount ?? p.TotalCount ?? p.total ?? p.totalItemsCount;
-      if (typeof total === 'number') this.lastSeriesTotal = total;
+      if (typeof total === 'number') {
+        this.lastSeriesTotal = total;
+        return total;
+      }
     } catch { /* malformed header — ignore */ }
+    return null;
   }
 
   /** Total series count from the most recent paginated query, if reported. */
@@ -995,6 +999,9 @@ class KavitaAPI {
       // Client-side filter by libraryId
       const filtered = allSeries.filter((s: any) => s.libraryId === libraryId);
       console.log(`[KavitaAPI] Filtered to ${filtered.length} series for library ${libraryId}`);
+      // Filtering is client-side, so the pagination header (if any) describes
+      // the unfiltered set — the filtered count IS the true total here.
+      this.lastSeriesTotal = filtered.length;
 
       // Apply pagination client-side
       const start = page * pageSize;
@@ -1047,6 +1054,9 @@ class KavitaAPI {
       // Fallback: fetch series for each library individually
       console.log('[KavitaAPI] Falling back to per-library series fetching...');
       const allSeries: Series[] = [];
+      // Each library reports its own total in the pagination header — sum them
+      // for the grand total (a single header would only describe one library).
+      let fallbackTotal = 0;
       for (const library of libraries) {
         // Use endpoint detection for byLibrary endpoints
         const byLibraryEndpoint = await this.getEndpointForType('seriesByLibrary');
@@ -1059,6 +1069,8 @@ class KavitaAPI {
           });
           if (Array.isArray(response.data)) {
             console.log(`[KavitaAPI] Library ${library.id} (${byLibraryEndpoint}): ${response.data.length} series`);
+            const t = this.capturePaginationTotal(response.headers);
+            if (t !== null) fallbackTotal += t;
             allSeries.push(...response.data);
           }
         } catch (error: any) {
@@ -1068,6 +1080,7 @@ class KavitaAPI {
 
       if (allSeries.length > 0) {
         console.log('[KavitaAPI] Total series from all libraries:', allSeries.length);
+        if (fallbackTotal > 0) this.lastSeriesTotal = fallbackTotal;
         return allSeries;
       }
 
