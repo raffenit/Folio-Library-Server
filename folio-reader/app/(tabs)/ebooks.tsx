@@ -612,6 +612,10 @@ export default function EbooksScreen() {
     timestamp: number;
   } | null>(null);
 
+  // Series IDs whose metadata has already been fetched for author extraction —
+  // prevents re-requesting every loaded series on each pagination append.
+  const authorSeriesFetchedRef = useRef<Set<number>>(new Set());
+
   // Load persistent cache on mount (but NOT libraries — those are always fetched fresh)
   useEffect(() => {
     const loadPersistentCache = async () => {
@@ -673,42 +677,45 @@ export default function EbooksScreen() {
     // Fire each request independently so each section renders as soon as its own data arrives
     // Filter genres and tags in parallel batches to remove empty ones (fast but accurate)
     // Pass selectedLibraryId to only show options available in the current library
-    let fetchedGenres: Genre[] = [];
-    let fetchedTags: Tag[] = [];
-    let fetchedCollections: Collection[] = [];
-    
-    try {
-      const allGenres = await kavitaAPI.getGenres(selectedLibraryId ?? undefined);
-      const genresWithSeries = await filterWithSeries(allGenres, (id) => kavitaAPI.getSeriesByGenre(id, 0, 1));
-      setGenres(genresWithSeries);
-      fetchedGenres = genresWithSeries;
-    } catch {}
-
-    try {
-      const allTags = await kavitaAPI.getTags(selectedLibraryId ?? undefined);
-      const tagsWithSeries = await filterWithSeries(allTags, (id) => kavitaAPI.getSeriesByTag(id, 0, 1));
-      setTags(tagsWithSeries);
-      fetchedTags = tagsWithSeries;
-    } catch {}
-
-    // Filter collections by library - fetch all then filter to those with series in selected library
-    try {
-      const allCollections = await kavitaAPI.getCollections();
-      if (!selectedLibraryId) {
-        setCollections(allCollections);
-        fetchedCollections = allCollections;
-      } else {
-        // Filter to only collections that have series in the selected library
-        const collectionsWithSeries = await filterWithSeries(
-          allCollections,
-          (id) => kavitaAPI.getSeriesForCollection(id).then(series => 
-            series.filter(s => s.libraryId === selectedLibraryId).length > 0 ? { length: 1 } : { length: 0 }
-          )
-        );
-        setCollections(collectionsWithSeries);
-        fetchedCollections = collectionsWithSeries;
-      }
-    } catch {}
+    // Fire each request independently so each section renders as soon as its own data arrives.
+    // The three groups are independent — fetch them concurrently instead of
+    // serializing three full filterWithSeries fan-outs on every reload.
+    const [fetchedGenres, fetchedTags, fetchedCollections] = await Promise.all([
+      (async (): Promise<Genre[]> => {
+        try {
+          const allGenres = await kavitaAPI.getGenres(selectedLibraryId ?? undefined);
+          const genresWithSeries = await filterWithSeries(allGenres, (id) => kavitaAPI.getSeriesByGenre(id, 0, 1));
+          setGenres(genresWithSeries);
+          return genresWithSeries;
+        } catch { return []; }
+      })(),
+      (async (): Promise<Tag[]> => {
+        try {
+          const allTags = await kavitaAPI.getTags(selectedLibraryId ?? undefined);
+          const tagsWithSeries = await filterWithSeries(allTags, (id) => kavitaAPI.getSeriesByTag(id, 0, 1));
+          setTags(tagsWithSeries);
+          return tagsWithSeries;
+        } catch { return []; }
+      })(),
+      (async (): Promise<Collection[]> => {
+        try {
+          const allCollections = await kavitaAPI.getCollections();
+          if (!selectedLibraryId) {
+            setCollections(allCollections);
+            return allCollections;
+          }
+          // Filter to only collections that have series in the selected library
+          const collectionsWithSeries = await filterWithSeries(
+            allCollections,
+            (id) => kavitaAPI.getSeriesForCollection(id).then(series =>
+              series.filter(s => s.libraryId === selectedLibraryId).length > 0 ? { length: 1 } : { length: 0 }
+            )
+          );
+          setCollections(collectionsWithSeries);
+          return collectionsWithSeries;
+        } catch { return []; }
+      })(),
+    ]);
     
     // Update cache (use current libraries from state)
     const newCache = {
@@ -889,21 +896,27 @@ export default function EbooksScreen() {
   useEffect(() => {
     const extractAuthorsFromSeries = async () => {
       if (series.length === 0) return;
-      
+
+      // Only fetch metadata for series not seen before — pagination appends and
+      // filter changes would otherwise re-request every loaded series each time.
+      const pending = series.filter(s => !authorSeriesFetchedRef.current.has(s.id));
+      if (pending.length === 0) return;
+      pending.forEach(s => authorSeriesFetchedRef.current.add(s.id));
+
       const authorMap = new Map<number, string>();
-      
+
       // Fetch metadata for series to extract writers
       // Process in batches to avoid too many concurrent requests
       const batchSize = 5;
-      for (let i = 0; i < series.length; i += batchSize) {
-        const batch = series.slice(i, i + batchSize);
+      for (let i = 0; i < pending.length; i += batchSize) {
+        const batch = pending.slice(i, i + batchSize);
         await Promise.all(
           batch.map(async (s) => {
             try {
               const metadata = await kavitaAPI.getSeriesMetadata(s.id);
               if (metadata?.writers) {
                 metadata.writers.forEach(writer => {
-                  if (writer.id && writer.name && !authorMap.has(writer.id)) {
+                  if (writer.id && writer.name) {
                     authorMap.set(writer.id, writer.name);
                   }
                 });
@@ -914,14 +927,23 @@ export default function EbooksScreen() {
           })
         );
       }
-      
+
       const authorItems = Array.from(authorMap.entries())
         .map(([id, title]) => ({ id, title }))
         .sort((a, b) => a.title.localeCompare(b.title));
-      
-      setAuthors(authorItems);
+
+      if (authorItems.length === 0) return;
+      // Merge with existing authors rather than replacing — earlier batches may
+      // have already contributed writers for other series.
+      setAuthors(prev => {
+        const merged = new Map(prev.map(a => [a.id, a.title]));
+        authorItems.forEach(a => merged.set(a.id, a.title));
+        return Array.from(merged.entries())
+          .map(([id, title]) => ({ id, title }))
+          .sort((a, b) => a.title.localeCompare(b.title));
+      });
     };
-    
+
     extractAuthorsFromSeries();
   }, [series]);
 
@@ -1029,13 +1051,10 @@ export default function EbooksScreen() {
     </View>
   ), [isSelectionMode, router, toggleSelection, selectedIds, openMenu, cardWidth, colors.accent, colors.textOnAccent, coverVersion]);
 
-  if (authLoading) {
-    return (
-      <View style={{ flex: 1, backgroundColor: 'transparent', justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator color={colors.accent} size="large" />
-      </View>
-    );
-  }
+  // No authLoading gate here: the shell (header, search, filters, skeleton)
+  // renders immediately and the fetch effect below waits for auth itself.
+  // Gating the whole screen on auth init left users staring at a bare spinner
+  // for the full credential+login round-trip on every reload.
 
   // Only block on missing credentials once the first fetch has settled —
   // otherwise the setup prompt could flash while credentials initialize.
@@ -1143,7 +1162,7 @@ export default function EbooksScreen() {
           seriesLoading && recentSeries.length > 0 ? <ActivityIndicator color={colors.accent} /> : null
         }
         ListEmptyComponent={
-          seriesLoading && series.length === 0 ? (
+          (seriesLoading || loading) && series.length === 0 ? (
             // Skeleton grid — same footprint as real cards so layout doesn't jump
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: Spacing.base, gap: Spacing.sm }}>
               {Array.from({ length: (numColumns || 3) * 3 }).map((_, i) => (
@@ -1158,7 +1177,7 @@ export default function EbooksScreen() {
                 }} />
               ))}
             </View>
-          ) : !seriesLoading ? (
+          ) : !seriesLoading && !loading ? (
             <View style={{ alignItems: 'center', paddingTop: 40, paddingHorizontal: Spacing.xl, gap: Spacing.md }}>
               <Ionicons name="library-outline" size={48} color={colors.textMuted} />
               <Text style={{ fontSize: Typography.xl, fontWeight: Typography.bold, color: colors.textPrimary }}>No series found</Text>

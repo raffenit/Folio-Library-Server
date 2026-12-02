@@ -67,24 +67,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Enable proxy before initializing APIs so every call is routed correctly
       enableWebProxy();
 
-      // Initialize both APIs (loads credentials from storage)
-      await kavitaAPI.initialize();
-      await absAPI.initialize();
+      // Initialize both APIs in parallel — they are independent singletons and
+      // each initialize() does sequential storage reads.
+      const kavitaInit = kavitaAPI.initialize();
+      const absInit = absAPI.initialize();
+      await kavitaInit;
 
-      // Try to connect to Kavita if credentials exist
-      let kavitaSuccess = false;
-      if (kavitaAPI.hasCredentials()) {
+      // Run Kavita auth concurrently with the still-in-flight ABS initialize
+      // so the two servers' network logins overlap instead of serializing.
+      const kavitaAuth = (async (): Promise<boolean> => {
+        if (!kavitaAPI.hasCredentials()) return false;
         // Try JWT login first (for progress tracking users)
-        kavitaSuccess = await kavitaAPI.login();
+        let success = await kavitaAPI.login();
         // If JWT login fails, fall back to API key validation (API key-only mode)
-        if (!kavitaSuccess) {
-          kavitaSuccess = await kavitaAPI.validateApiKey();
+        if (!success) {
+          success = await kavitaAPI.validateApiKey();
         }
-        setKavitaConnected(kavitaSuccess);
-        console.log('[AuthContext] Kavita connection:', kavitaSuccess ? 'connected' : 'failed');
-      }
+        setKavitaConnected(success);
+        console.log('[AuthContext] Kavita connection:', success ? 'connected' : 'failed');
+        return success;
+      })();
+
+      await absInit;
 
       // ABS auto-connects on initialize() if it has credentials
+      const kavitaSuccess = await kavitaAuth;
       const absSuccess = absAPI.hasCredentials();
       setAbsConnected(absSuccess);
       console.log('[AuthContext] ABS connection:', absSuccess ? 'connected' : 'no credentials');
