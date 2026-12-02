@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   ScrollView,
   Platform,
+  TextInput,
 } from 'react-native';
 import { kavitaAPI, Genre, Tag, Collection, SeriesMetadata } from '../services/kavitaAPI';
 import { Typography, Spacing, Radius } from '../constants/theme';
@@ -24,16 +25,19 @@ interface Props {
   allGenres: Genre[];
   allTags: Tag[];
   allCollections: Collection[];
+  allAuthors: { id: number; title: string }[];
   onClose: () => void;
   onComplete: () => void;
 }
 
-type EditTab = 'genres' | 'tags' | 'collections';
+type EditTab = 'genres' | 'tags' | 'collections' | 'authors';
+type CreatableTab = 'genres' | 'tags' | 'authors';
 
 interface EditState {
   genres: Set<number>;
   tags: Set<number>;
   collections: Set<number>;
+  authors: Set<number>;
 }
 
 function Chip({
@@ -100,6 +104,7 @@ export default function BulkEditModal({
   allGenres,
   allTags,
   allCollections,
+  allAuthors,
   onClose,
   onComplete,
 }: Props) {
@@ -113,8 +118,16 @@ export default function BulkEditModal({
     genres: new Set(),
     tags: new Set(),
     collections: new Set(),
+    authors: new Set(),
   });
   const [originalStates, setOriginalStates] = useState<EditState[]>([]);
+  const [newName, setNewName] = useState('');
+  const tempIdRef = React.useRef(-1);
+  const [createdItems, setCreatedItems] = useState<Record<CreatableTab, { id: number; title: string }[]>>({
+    genres: [],
+    tags: [],
+    authors: [],
+  });
 
   // Load current metadata for all selected series
   useEffect(() => {
@@ -143,6 +156,9 @@ export default function BulkEditModal({
         const tagSets = metadataList
           .filter((m): m is SeriesMetadata => m !== null)
           .map((m) => new Set(m.tags.map((t) => t.id)));
+        const authorSets = metadataList
+          .filter((m): m is SeriesMetadata => m !== null)
+          .map((m) => new Set((m.writers ?? []).map((w) => w.id)));
 
         // Get collection membership for each series
         const collectionMembership = new Set<number>();
@@ -168,6 +184,7 @@ export default function BulkEditModal({
               : new Set<number>(),
             tags: m ? new Set(m.tags.map((t) => t.id)) : new Set<number>(),
             collections: collectionMembership,
+            authors: m ? new Set((m.writers ?? []).map((w) => w.id)) : new Set<number>(),
           }))
         );
 
@@ -176,7 +193,10 @@ export default function BulkEditModal({
           genres: calculateIntersection(genreSets),
           tags: calculateIntersection(tagSets),
           collections: collectionMembership,
+          authors: calculateIntersection(authorSets),
         });
+        setCreatedItems({ genres: [], tags: [], authors: [] });
+        setNewName('');
       } catch (e) {
         setError('Failed to load metadata');
       } finally {
@@ -204,7 +224,11 @@ export default function BulkEditModal({
     if (originalStates.length === 0) return false;
 
     const count = originalStates.filter((state) => {
-      const set = type === 'genres' ? state.genres : type === 'tags' ? state.tags : state.collections;
+      const set =
+        type === 'genres' ? state.genres
+        : type === 'tags' ? state.tags
+        : type === 'authors' ? state.authors
+        : state.collections;
       return set.has(itemId);
     }).length;
 
@@ -220,6 +244,8 @@ export default function BulkEditModal({
           ? new Set(prev.genres)
           : type === 'tags'
           ? new Set(prev.tags)
+          : type === 'authors'
+          ? new Set(prev.authors)
           : new Set(prev.collections);
 
       if (set.has(itemId)) {
@@ -230,9 +256,40 @@ export default function BulkEditModal({
 
       if (type === 'genres') newState.genres = set;
       else if (type === 'tags') newState.tags = set;
+      else if (type === 'authors') newState.authors = set;
       else newState.collections = set;
 
       return newState;
+    });
+  }
+
+  function addCreatedItem() {
+    const trimmed = newName.trim();
+    if (!trimmed || tab === 'collections') return;
+    const t = tab as CreatableTab;
+    const known = [
+      ...(t === 'genres' ? allGenres : t === 'tags' ? allTags : allAuthors),
+      ...createdItems[t],
+    ];
+    if (known.some(i => i.title.toLowerCase() === trimmed.toLowerCase())) {
+      setError(`"${trimmed}" already exists.`);
+      return;
+    }
+    const id = tempIdRef.current--;
+    const item = { id, title: trimmed };
+    setCreatedItems(prev => ({ ...prev, [t]: [...prev[t], item] }));
+    setEditState(prev => ({ ...prev, [t]: new Set(prev[t]).add(id) }));
+    setNewName('');
+    setError('');
+  }
+
+  function dedupeByName<T extends { name?: string; title?: string }>(arr: T[]): T[] {
+    const seen = new Set<string>();
+    return arr.filter(x => {
+      const k = (x.name ?? x.title ?? '').toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
     });
   }
 
@@ -263,20 +320,42 @@ export default function BulkEditModal({
 
               // Update genres - use existing genre objects from metadata if possible
               // to ensure we have the correct format
-              const newGenres = editState.genres.size === 0 
-                ? [] 
+              const baseGenres = editState.genres.size === 0
+                ? []
                 : allGenres.filter((g) => editState.genres.has(g.id));
+              const createdGenres = createdItems.genres
+                .filter(c => editState.genres.has(c.id))
+                .map(c => ({ id: 0, title: c.title }));
+              const newGenres = dedupeByName([...baseGenres, ...createdGenres]);
 
               // Update tags
-              const newTags = editState.tags.size === 0
+              const baseTags = editState.tags.size === 0
                 ? []
                 : allTags.filter((t) => editState.tags.has(t.id));
+              const createdTags = createdItems.tags
+                .filter(c => editState.tags.has(c.id))
+                .map(c => ({ id: 0, title: c.title }));
+              const newTags = dedupeByName([...baseTags, ...createdTags]);
+
+              // Update writers (authors). allAuthors is derived from loaded
+              // series so it can be incomplete — preserve writers whose ids
+              // aren't in the known list rather than dropping them.
+              const knownAuthorIds = new Set(allAuthors.map(a => a.id));
+              const preservedWriters = (meta.writers ?? []).filter(w => !knownAuthorIds.has(w.id));
+              const selectedAuthors = allAuthors
+                .filter(a => editState.authors.has(a.id))
+                .map(a => ({ id: a.id, name: a.title }));
+              const createdAuthors = createdItems.authors
+                .filter(c => editState.authors.has(c.id))
+                .map(c => ({ id: 0, name: c.title }));
+              const newWriters = dedupeByName([...preservedWriters, ...selectedAuthors, ...createdAuthors]);
 
               // Create updated metadata object
               const updatedMetadata = {
                 ...meta,
                 genres: newGenres,
                 tags: newTags,
+                writers: newWriters,
               };
 
               // Save metadata
@@ -323,8 +402,14 @@ export default function BulkEditModal({
     }
   }
 
-  const activeList =
-    tab === 'genres' ? allGenres : tab === 'tags' ? allTags : allCollections;
+  const baseList =
+    tab === 'genres' ? allGenres
+    : tab === 'tags' ? allTags
+    : tab === 'authors' ? allAuthors
+    : allCollections;
+  const activeList = tab === 'collections'
+    ? baseList
+    : [...baseList, ...createdItems[tab as CreatableTab]];
 
   return (
     <Modal
@@ -359,7 +444,7 @@ export default function BulkEditModal({
 
           {/* Tabs */}
           <View style={[styles.tabs, { borderBottomColor: colors.border }]}>
-            {(['genres', 'tags', 'collections'] as const).map((t) => (
+            {(['genres', 'tags', 'authors', 'collections'] as const).map((t) => (
               <TouchableOpacity
                 key={t}
                 style={[
@@ -390,6 +475,44 @@ export default function BulkEditModal({
               </Text>
             </View>
           ) : (
+            <>
+            {tab !== 'collections' && (
+              <View style={{ flexDirection: 'row', gap: Spacing.sm, paddingHorizontal: Spacing.md, paddingTop: Spacing.sm, alignItems: 'center' }}>
+                <TextInput
+                  style={{
+                    flex: 1,
+                    backgroundColor: colors.background,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: Radius.md,
+                    paddingHorizontal: Spacing.md,
+                    paddingVertical: Spacing.xs,
+                    fontSize: 13,
+                    color: colors.textPrimary,
+                  }}
+                  value={newName}
+                  onChangeText={setNewName}
+                  onSubmitEditing={addCreatedItem}
+                  placeholder={`New ${tab === 'authors' ? 'author' : tab.slice(0, -1)} name…`}
+                  placeholderTextColor={colors.textMuted}
+                  returnKeyType="done"
+                />
+                <TouchableOpacity
+                  onPress={addCreatedItem}
+                  disabled={!newName.trim()}
+                  style={{
+                    paddingHorizontal: Spacing.md,
+                    paddingVertical: Spacing.xs,
+                    borderRadius: Radius.md,
+                    backgroundColor: newName.trim() ? colors.accent : colors.border,
+                  }}
+                >
+                  <Text style={{ color: newName.trim() ? colors.textOnAccent : colors.textMuted, fontWeight: Typography.semibold, fontSize: 13 }}>
+                    Add
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
             <ScrollView
               style={styles.scrollArea}
               contentContainerStyle={styles.chipsContainer}
@@ -415,6 +538,7 @@ export default function BulkEditModal({
                 />
               ))}
             </ScrollView>
+            </>
           )}
 
           {error ? (

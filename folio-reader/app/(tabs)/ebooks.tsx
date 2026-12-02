@@ -26,6 +26,7 @@ import SeriesContextMenu from '../../components/SeriesContextMenu';
 import GenreTagContextMenu, { ChipType } from '../../components/GenreTagContextMenu';
 import BulkEditModal from '../../components/BulkEditModal';
 import { useSeriesContextMenu } from '../../hooks/useSeriesContextMenu';
+import { useSeriesSearch } from '../../hooks/useSeriesSearch';
 import { Typography, Spacing, Radius } from '../../constants/theme';
 import { storage } from '../../services/storage';
 import { STORAGE_KEYS } from '../../constants/config';
@@ -288,19 +289,9 @@ function CreateChipModal({ visible, type, allSeries, onClose, onCreated }: {
   const [selectedSeriesId, setSelectedSeriesId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [serverSeries, setServerSeries] = useState<Series[] | null>(null);
-
   // Server-side series search — allSeries only contains the currently
   // loaded page, so the whole library must be queried to find every book.
-  useEffect(() => {
-    if (!visible) return;
-    let cancelled = false;
-    const t = setTimeout(async () => {
-      const res = await kavitaAPI.searchSeriesByName(seriesSearch, 0, 50);
-      if (!cancelled) setServerSeries(res);
-    }, 300);
-    return () => { cancelled = true; clearTimeout(t); };
-  }, [seriesSearch, visible]);
+  const serverSeries = useSeriesSearch(seriesSearch, visible, 50);
 
   function reset() {
     setName('');
@@ -308,7 +299,6 @@ function CreateChipModal({ visible, type, allSeries, onClose, onCreated }: {
     setSelectedSeriesId(null);
     setSaving(false);
     setError('');
-    setServerSeries(null);
   }
 
   function handleClose() {
@@ -1220,6 +1210,7 @@ export default function EbooksScreen() {
         allGenres={genres}
         allTags={tags}
         allCollections={collections}
+        allAuthors={authors}
         onClose={() => setShowBulkEditModal(false)}
         onComplete={() => {
           clearSelection();
@@ -1260,11 +1251,6 @@ export default function EbooksScreen() {
           fetchSeries(0, true);
         }}
         allSeries={series.map(s => ({ id: s.id, name: s.localizedName || s.name }))}
-        onSearchSeries={async (q) => {
-          const r = await kavitaAPI.searchSeriesByName(q, 0, 100);
-          const list = r ?? series;
-          return list.map(s => ({ id: s.id, name: s.localizedName || s.name }));
-        }}
       />
 
       <CreateChipModal
