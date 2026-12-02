@@ -288,6 +288,19 @@ function CreateChipModal({ visible, type, allSeries, onClose, onCreated }: {
   const [selectedSeriesId, setSelectedSeriesId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [serverSeries, setServerSeries] = useState<Series[] | null>(null);
+
+  // Server-side series search — allSeries only contains the currently
+  // loaded page, so the whole library must be queried to find every book.
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      const res = await kavitaAPI.searchSeriesByName(seriesSearch, 0, 50);
+      if (!cancelled) setServerSeries(res);
+    }, 300);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [seriesSearch, visible]);
 
   function reset() {
     setName('');
@@ -295,6 +308,7 @@ function CreateChipModal({ visible, type, allSeries, onClose, onCreated }: {
     setSelectedSeriesId(null);
     setSaving(false);
     setError('');
+    setServerSeries(null);
   }
 
   function handleClose() {
@@ -326,9 +340,11 @@ function CreateChipModal({ visible, type, allSeries, onClose, onCreated }: {
     }
   }
 
-  const filteredSeries = allSeries
-    .filter(s => s.name.toLowerCase().includes(seriesSearch.toLowerCase()))
-    .slice(0, 30);
+  // Prefer server results (whole library); fall back to filtering the
+  // loaded page when the search endpoint is unavailable.
+  const filteredSeries = (serverSeries ?? allSeries
+    .filter(s => s.name.toLowerCase().includes(seriesSearch.toLowerCase())))
+    .slice(0, 50);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
@@ -1243,7 +1259,12 @@ export default function EbooksScreen() {
           fetchMetadata(true);
           fetchSeries(0, true);
         }}
-        allSeries={series.map(s => ({ id: s.id, name: s.name }))}
+        allSeries={series.map(s => ({ id: s.id, name: s.localizedName || s.name }))}
+        onSearchSeries={async (q) => {
+          const r = await kavitaAPI.searchSeriesByName(q, 0, 100);
+          const list = r ?? series;
+          return list.map(s => ({ id: s.id, name: s.localizedName || s.name }));
+        }}
       />
 
       <CreateChipModal

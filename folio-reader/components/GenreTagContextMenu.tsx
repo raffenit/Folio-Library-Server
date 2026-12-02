@@ -4,7 +4,7 @@
  * Lets the user remove a genre or tag from all series that have it,
  * or add it to other series.
  */
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Modal,
   View,
@@ -44,10 +44,13 @@ interface Props {
   onRemoved: () => void;
   onAdded?: () => void;
   allSeries?: SeriesItem[];
+  /** Server-side series search so the picker can see the whole library,
+   *  not just the currently loaded page. */
+  onSearchSeries?: (query: string) => Promise<SeriesItem[]>;
 }
 
 export default function GenreTagContextMenu({
-  visible, itemId, itemTitle, itemType, position, onClose, onRemoved, onAdded, allSeries = [],
+  visible, itemId, itemTitle, itemType, position, onClose, onRemoved, onAdded, allSeries = [], onSearchSeries,
 }: Props) {
   const { width, height } = useWindowDimensions();
   const { colors } = useTheme();
@@ -57,12 +60,30 @@ export default function GenreTagContextMenu({
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSeriesIds, setSelectedSeriesIds] = useState<Set<number>>(new Set());
+  const [serverResults, setServerResults] = useState<SeriesItem[] | null>(null);
+
+  // Server-side search while picking series — allSeries only holds the
+  // currently loaded page, so typing must query the whole library.
+  useEffect(() => {
+    if (mode !== 'add-select' || !onSearchSeries) { setServerResults(null); return; }
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      try {
+        const r = await onSearchSeries(searchQuery);
+        if (!cancelled) setServerResults(r);
+      } catch {
+        if (!cancelled) setServerResults(null);
+      }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [searchQuery, mode, onSearchSeries]);
 
   const filteredSeries = useMemo(() => {
+    if (serverResults) return serverResults;
     if (!searchQuery.trim()) return allSeries;
     const q = searchQuery.toLowerCase();
     return allSeries.filter(s => s.name.toLowerCase().includes(q));
-  }, [allSeries, searchQuery]);
+  }, [allSeries, searchQuery, serverResults]);
 
   function handleClose() {
     setMode('menu');
@@ -71,6 +92,7 @@ export default function GenreTagContextMenu({
     setError('');
     setSearchQuery('');
     setSelectedSeriesIds(new Set());
+    setServerResults(null);
     onClose();
   }
 

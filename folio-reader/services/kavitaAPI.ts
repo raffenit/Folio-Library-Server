@@ -228,6 +228,7 @@ class KavitaAPI {
   // both shapes and normalize array / PagedList responses.
 
   // SeriesFilterField values (Kavita.Models/DTOs/Filtering/v2/FilterFields)
+  private static readonly FIELD_NAME = 1;
   private static readonly FIELD_TAGS = 6;
   private static readonly FIELD_WRITERS = 17;
   private static readonly FIELD_GENRES = 18;
@@ -294,6 +295,35 @@ class KavitaAPI {
       } catch { /* try next endpoint */ }
     }
 
+    return null;
+  }
+
+  /**
+   * Search series by name via the v2 SeriesName filter field.
+   * Empty query returns the first page of all series (used by pickers that
+   * must see the whole library, not just the currently loaded page).
+   * Returns null when every endpoint failed so callers can fall back.
+   */
+  async searchSeriesByName(query: string, page = 0, pageSize = 50): Promise<Series[] | null> {
+    const trimmed = query.trim();
+    const body = {
+      statements: trimmed
+        ? [{ field: KavitaAPI.FIELD_NAME, comparison: KavitaAPI.CMP_CONTAINS, value: trimmed }]
+        : [],
+      combination: KavitaAPI.COMBO_AND,
+      sortOptions: { sortField: KavitaAPI.SORT_NAME, isAscending: true },
+      limitTo: 0,
+    };
+    for (const endpoint of KavitaAPI.SERIES_FILTER_V2_ENDPOINTS) {
+      try {
+        const res = await this.client.post(endpoint, body, {
+          params: { pageNumber: page + 1, pageSize },
+        });
+        if (Array.isArray(res.data) || Array.isArray(res.data?.results)) {
+          return this.extractArray(res.data);
+        }
+      } catch { /* try next endpoint */ }
+    }
     return null;
   }
 
