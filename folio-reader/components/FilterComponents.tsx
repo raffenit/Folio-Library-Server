@@ -200,6 +200,48 @@ export function FilterRow<T extends { id: string | number }>({
   );
 }
 
+// ─── Filter Pill Button (Select / Edit / Reset) ──
+interface FilterPillProps {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  active?: boolean;
+  onPress: () => void;
+}
+
+function FilterPill({ label, icon, active = false, onPress }: FilterPillProps) {
+  const { colors } = useTheme();
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: Spacing.md,
+        paddingVertical: Spacing.xs,
+        borderRadius: Radius.md,
+        backgroundColor: active ? colors.accentSoft : colors.surface,
+        borderWidth: 1,
+        borderColor: active ? colors.accent : colors.border,
+      }}
+      activeOpacity={0.75}
+    >
+      <Ionicons
+        name={icon}
+        size={16}
+        color={active ? colors.accent : colors.textSecondary}
+      />
+      <Text style={{
+        fontSize: Typography.sm,
+        fontWeight: Typography.medium,
+        color: active ? colors.accent : colors.textSecondary,
+      }}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
 // ─── Filter Tab Button ──
 interface FilterTabProps {
   label: string;
@@ -421,6 +463,9 @@ interface FilterSectionProps<T extends { id: string | number; title: string }> {
   onCreateChip?: (type: 'genre' | 'tag') => void;
   // Optional clear all handler
   onClearAll?: () => void;
+  // Optional selection-mode toggle (shown as a pill next to Edit/Reset)
+  isSelectionMode?: boolean;
+  onToggleSelection?: () => void;
 }
 
 export function FilterSection<T extends { id: string | number; title: string }>({
@@ -444,6 +489,8 @@ export function FilterSection<T extends { id: string | number; title: string }>(
   onChipContextMenu,
   onCreateChip,
   onClearAll,
+  isSelectionMode = false,
+  onToggleSelection,
 }: FilterSectionProps<T>) {
   const { colors } = useTheme();
   const [activeTab, setActiveTab] = useState<FilterType>(
@@ -502,19 +549,30 @@ export function FilterSection<T extends { id: string | number; title: string }>(
             isLast
           />
         </ScrollView>
-        {(onClearAll || onChipContextMenu) && (
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        {(onToggleSelection || onClearAll || onChipContextMenu) && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingRight: Spacing.sm }}>
+            {onToggleSelection && (
+              <FilterPill
+                label={isSelectionMode ? 'Done' : 'Select'}
+                icon={isSelectionMode ? 'close-outline' : 'checkmark-circle-outline'}
+                active={isSelectionMode}
+                onPress={onToggleSelection}
+              />
+            )}
             {onChipContextMenu && (
-              <TouchableOpacity onPress={() => setEditing(e => !e)} style={{ paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs }}>
-                <Text style={{ fontSize: 10, color: editing ? colors.accent : colors.textMuted, fontWeight: editing ? Typography.semibold : Typography.medium }}>
-                  {editing ? 'Done' : 'Edit'}
-                </Text>
-              </TouchableOpacity>
+              <FilterPill
+                label={editing ? 'Done' : 'Edit'}
+                icon={editing ? 'checkmark-done-outline' : 'create-outline'}
+                active={editing}
+                onPress={() => setEditing(e => !e)}
+              />
             )}
             {onClearAll && (
-              <TouchableOpacity onPress={onClearAll} style={{ paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs }}>
-                <Text style={{ fontSize: 10, color: colors.textMuted }}>Reset</Text>
-              </TouchableOpacity>
+              <FilterPill
+                label="Reset"
+                icon="arrow-undo-outline"
+                onPress={onClearAll}
+              />
             )}
           </View>
         )}

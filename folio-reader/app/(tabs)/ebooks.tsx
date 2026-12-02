@@ -1039,8 +1039,6 @@ export default function EbooksScreen() {
         libraries={libraries}
         selectedLibraryId={selectedLibraryId}
         onSelectLibrary={selectLibrary}
-        isSelectionMode={isSelectionMode}
-        onToggleSelection={() => isSelectionMode ? exitSelectionMode() : setIsSelectionMode(true)}
       />
 
       <SearchBar
@@ -1073,7 +1071,11 @@ export default function EbooksScreen() {
           setSelectedAuthorId(null);
           setSelectedTagId(null);
           setSelectedCollectionId(null);
+          setSearchInput('');
+          setSearchQuery('');
         }}
+        isSelectionMode={isSelectionMode}
+        onToggleSelection={() => isSelectionMode ? exitSelectionMode() : setIsSelectionMode(true)}
       />
       
       {/* Continue Reading Section - outside scroll area */}

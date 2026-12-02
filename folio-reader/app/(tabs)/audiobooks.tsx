@@ -431,8 +431,6 @@ export default function AudiobooksScreen() {
         countLabel="items" 
         hasMore={hasMore} 
         serverName="Audiobookshelf"
-        isSelectionMode={isSelectionMode}
-        onToggleSelection={() => isSelectionMode ? exitSelectionMode() : setIsSelectionMode(true)}
       />
 
       <SearchBar
@@ -484,7 +482,9 @@ export default function AudiobooksScreen() {
             onSelectTag={(id) => setSelectedTagId(id as string | null)}
             onSelectCollection={(id) => setSelectedCollectionId(id as string | null)}
             defaultTab="library"
-            onClearAll={() => { selectLibrary(null); setSelectedGenreId(null); setSelectedAuthorId(null); setSelectedTagId(null); setSelectedCollectionId(null); }}
+            onClearAll={() => { selectLibrary(null); setSelectedGenreId(null); setSelectedAuthorId(null); setSelectedTagId(null); setSelectedCollectionId(null); setSearchInput(''); setSearchQuery(''); }}
+            isSelectionMode={isSelectionMode}
+            onToggleSelection={() => isSelectionMode ? exitSelectionMode() : setIsSelectionMode(true)}
           />
 
       {/* Continue Listening Section - outside scroll area */}
