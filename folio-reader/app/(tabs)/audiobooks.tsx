@@ -19,6 +19,8 @@ import { ContinueSection, ContinueItem } from '../../components/ContinueSection'
 import { AudiobookCard } from '../../components/AudiobookCard';
 import { FilterSection } from '../../components/FilterComponents';
 import { useGridColumns } from '../../hooks/useGridColumns';
+import SearchBar from '../../components/SearchBar';
+import ABSBulkEditModal from '../../components/ABSBulkEditModal';
 
 interface FilterItem {
   id: string;
@@ -67,6 +69,32 @@ export default function AudiobooksScreen() {
   const [activeFilterTab, setActiveFilterTab] = useState<'library' | 'genre' | 'author' | 'tag' | 'collection'>('library');
   const [showContinueListening, setShowContinueListening] = useState(true);
   const [continueSectionMinimized, setContinueSectionMinimized] = useState(false);
+
+  // Search + multi-select state
+  const [searchInput, setSearchInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [showBulkEditModal, setShowBulkEditModal] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setSearchQuery(searchInput.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  const toggleSelection = useCallback((id: string | number) => {
+    const sid = String(id);
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(sid)) next.delete(sid); else next.add(sid);
+      return next;
+    });
+  }, []);
+
+  const exitSelectionMode = useCallback(() => {
+    setIsSelectionMode(false);
+    setSelectedIds(new Set());
+  }, []);
 
   // Chip context menu state
   const [chipMenu, setChipMenu] = useState<{
@@ -197,6 +225,17 @@ export default function AudiobooksScreen() {
 
   const fetchItems = useCallback(async (libraryId: string, pageNum: number, reset: boolean) => {
     try {
+      if (searchQuery && reset) {
+        // Server-side search across the whole ABS library
+        const provider = LibraryFactory.getProvider('abs');
+        const results = await (provider as any).searchLibraryItems(searchQuery);
+        setAllItems(results);
+        setItems(filterItems(results));
+        extractFilters(results);
+        setPage(0);
+        setHasMore(false);
+        return;
+      }
       const provider = LibraryFactory.getProvider('abs');
       const data = await provider.getLibraryItems({ libraryId, page: pageNum, limit: 40 });
       
@@ -227,7 +266,7 @@ export default function AudiobooksScreen() {
       setRefreshing(false);
       setLoading(false);
     }
-  }, [extractFilters, filterItems]);
+  }, [extractFilters, filterItems, searchQuery]);
 
   const initialize = useCallback(async () => {
     setLoading(true);
@@ -391,7 +430,15 @@ export default function AudiobooksScreen() {
         count={items.length} 
         countLabel="items" 
         hasMore={hasMore} 
-        serverName="Audiobookshelf" 
+        serverName="Audiobookshelf"
+        isSelectionMode={isSelectionMode}
+        onToggleSelection={() => isSelectionMode ? exitSelectionMode() : setIsSelectionMode(true)}
+      />
+
+      <SearchBar
+        value={searchInput}
+        onChangeText={setSearchInput}
+        placeholder="Search audiobooks…"
       />
 
       {networkError && items.length === 0 ? (
@@ -512,16 +559,95 @@ export default function AudiobooksScreen() {
             <AudiobookCard
               item={item}
               cardWidth={cardWidth}
-              onPress={() => router.push(`/audiobook/${item.id}`)}
-              onPlay={() => handlePlay(item)}
+              onPress={() => {
+                if (isSelectionMode) {
+                  toggleSelection(item.id);
+                } else {
+                  router.push(`/audiobook/${item.id}`);
+                }
+              }}
+              onPlay={() => { if (!isSelectionMode) handlePlay(item); }}
               isPlaying={isPlaying && nowPlaying?.item.id === item.id}
-              onContextMenu={(id, title, x, y) => openMenu(id, title, x, y, 'abs')}
+              onContextMenu={(id, title, x, y) => {
+                if (isSelectionMode && selectedIds.size > 0) {
+                  setShowBulkEditModal(true);
+                } else {
+                  openMenu(id, title, x, y, 'abs');
+                }
+              }}
             />
           )}
         />
         </View>
       </>
       )}
+
+      {/* Selection toolbar */}
+      {isSelectionMode && (
+        <View style={{
+          position: 'absolute',
+          bottom: 0, left: 0, right: 0,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: Spacing.lg,
+          paddingVertical: Spacing.md,
+          backgroundColor: colors.surface,
+          borderTopWidth: 1,
+          borderTopColor: colors.border,
+        }}>
+          <Text style={{ color: colors.textSecondary, fontSize: Typography.sm }}>
+            {selectedIds.size} selected
+          </Text>
+          <View style={{ flexDirection: 'row', gap: Spacing.md }}>
+            <TouchableOpacity onPress={() => setSelectedIds(new Set(items.map(i => String(i.id))))}>
+              <Text style={{ color: colors.accent, fontWeight: Typography.semibold }}>All</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{
+                backgroundColor: selectedIds.size > 0 ? colors.accent : colors.border,
+                paddingHorizontal: Spacing.lg,
+                paddingVertical: Spacing.sm,
+                borderRadius: Radius.md,
+                opacity: selectedIds.size > 0 ? 1 : 0.5,
+              }}
+              disabled={selectedIds.size === 0}
+              onPress={() => setShowBulkEditModal(true)}
+            >
+              <Text style={{ color: colors.textOnAccent, fontWeight: Typography.semibold }}>
+                Edit Tags/Genres
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+      {isSelectionMode && <View style={{ height: 80 }} />}
+
+      <ABSBulkEditModal
+        visible={showBulkEditModal}
+        items={items.filter(i => selectedIds.has(String(i.id)))}
+        allGenres={genres}
+        allTags={tags}
+        onClose={() => setShowBulkEditModal(false)}
+        onComplete={({ kind, names }) => {
+          // Merge applied labels into local state — avoids a full library reload
+          const ids = new Set(selectedIds);
+          const field = kind === 'tags' ? 'tags' : 'genres';
+          const merge = (list: LibraryItem[]) => list.map(it => {
+            if (!ids.has(String(it.id))) return it;
+            const existing = it[field] ?? [];
+            const additions = names
+              .filter(n => !existing.some(x => x.title === n || x.id === n))
+              .map(n => ({ id: n, title: n }));
+            return additions.length ? { ...it, [field]: [...existing, ...additions] } : it;
+          });
+          const merged = merge(allItems);
+          setAllItems(merged);
+          setItems(filterItems(merged));
+          extractFilters(merged);
+          exitSelectionMode();
+        }}
+      />
 
       <GenreTagContextMenu
         visible={chipMenu.visible}

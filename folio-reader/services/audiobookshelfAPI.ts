@@ -454,6 +454,33 @@ class AudiobookshelfAPI {
     }
   }
 
+  /**
+   * Search all libraries for items matching a query.
+   * Returns raw ABS library items (mapped by the provider) so callers get
+   * full metadata — unlike search(), which returns a slim result shape.
+   */
+  async searchLibraryItems(query: string, limit = 100): Promise<ABSLibraryItem[]> {
+    const q = query.trim();
+    if (!q || !this.hasCredentials()) return [];
+    const out: ABSLibraryItem[] = [];
+    try {
+      const libraries = await this.getLibraries();
+      for (const lib of libraries) {
+        const res = await this.client.get(`/api/libraries/${lib.id}/search`, {
+          params: { q, limit },
+        });
+        const items: any[] = res.data?.book ?? res.data?.results ?? res.data?.series ?? [];
+        for (const r of items) {
+          const item = r.libraryItem ?? r;
+          if (item?.id) out.push(item);
+        }
+      }
+    } catch {
+      return [];
+    }
+    return out;
+  }
+
   async searchByTitle(title: string): Promise<ABSLibraryItem | null> {
     if (!this.hasCredentials()) return null;
     try {

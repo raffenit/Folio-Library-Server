@@ -207,6 +207,32 @@ class KavitaAPI {
   private proxyOrigin: string | null = null;
   private detectedEndpoints: Map<string, string> = new Map();
   private serverVersion: string | null = null;
+  private lastSeriesTotal: number | null = null;
+
+  /**
+   * Kavita returns pagination metadata in the X-Pagination response header
+   * (JSON body), not the payload. Capture the total so the UI can show a
+   * real series count instead of the number of items loaded so far.
+   */
+  private capturePaginationTotal(headers: any): void {
+    const raw = headers?.['x-pagination'];
+    if (!raw || typeof raw !== 'string') return;
+    try {
+      const p = JSON.parse(raw);
+      const total = p.totalCount ?? p.TotalCount ?? p.total ?? p.totalItemsCount;
+      if (typeof total === 'number') this.lastSeriesTotal = total;
+    } catch { /* malformed header — ignore */ }
+  }
+
+  /** Total series count from the most recent paginated query, if reported. */
+  getLastSeriesTotal(): number | null {
+    return this.lastSeriesTotal;
+  }
+
+  /** Reset before each fetch so a missing header doesn't leak a stale total. */
+  clearLastSeriesTotal(): void {
+    this.lastSeriesTotal = null;
+  }
 
   /** Extract a plain array from .NET or wrapped API responses */
   private extractArray(data: any): any[] {
@@ -273,6 +299,7 @@ class KavitaAPI {
         // PagedList<T> serializes as a bare JSON array; extractArray also
         // unwraps { results: [...] } just in case.
         if (Array.isArray(res.data) || Array.isArray(res.data?.results)) {
+          this.capturePaginationTotal(res.headers);
           return this.extractArray(res.data);
         }
       } catch { /* try next endpoint */ }
@@ -291,7 +318,10 @@ class KavitaAPI {
     for (const endpoint of KavitaAPI.SERIES_FILTER_LEGACY_ENDPOINTS) {
       try {
         const res = await this.client.post(endpoint, legacyBody);
-        if (Array.isArray(res.data)) return res.data;
+        if (Array.isArray(res.data)) {
+          this.capturePaginationTotal(res.headers);
+          return res.data;
+        }
       } catch { /* try next endpoint */ }
     }
 
@@ -320,6 +350,7 @@ class KavitaAPI {
           params: { pageNumber: page + 1, pageSize },
         });
         if (Array.isArray(res.data) || Array.isArray(res.data?.results)) {
+          this.capturePaginationTotal(res.headers);
           return this.extractArray(res.data);
         }
       } catch { /* try next endpoint */ }
@@ -932,6 +963,7 @@ class KavitaAPI {
         console.log(`[KavitaAPI] ${endpoint} response:`, response.status,
           Array.isArray(response.data) ? `${response.data.length} series` : typeof response.data);
         if (Array.isArray(response.data)) {
+          this.capturePaginationTotal(response.headers);
           return response.data;
         }
       } catch (error: any) {

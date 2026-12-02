@@ -27,6 +27,7 @@ import GenreTagContextMenu, { ChipType } from '../../components/GenreTagContextM
 import BulkEditModal from '../../components/BulkEditModal';
 import { useSeriesContextMenu } from '../../hooks/useSeriesContextMenu';
 import { useSeriesSearch } from '../../hooks/useSeriesSearch';
+import SearchBar from '../../components/SearchBar';
 import { Typography, Spacing, Radius } from '../../constants/theme';
 import { storage } from '../../services/storage';
 import { STORAGE_KEYS } from '../../constants/config';
@@ -568,6 +569,15 @@ export default function EbooksScreen() {
   const [series, setSeries] = useState<Series[]>([]);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
+  const [totalSeries, setTotalSeries] = useState<number | null>(null);
+  const [searchInput, setSearchInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Debounce the search box so each keystroke doesn't hit the API
+  useEffect(() => {
+    const t = setTimeout(() => setSearchQuery(searchInput.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
   const [loading, setLoading] = useState(true);
   const [seriesLoading, setSeriesLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -585,7 +595,7 @@ export default function EbooksScreen() {
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set());
   const [showBulkEditModal, setShowBulkEditModal] = useState(false);
 
-  const filterKey = `${selectedGenreId}|${selectedTagId}|${selectedCollectionId}|${selectedAuthorId}|${selectedLibraryId}`;
+  const filterKey = `${selectedGenreId}|${selectedTagId}|${selectedCollectionId}|${selectedAuthorId}|${selectedLibraryId}|${searchQuery}`;
   const prevFilterKey = useRef(filterKey);
   const flatListRef = useRef<FlatList<Series> | null>(null);
   const scrollPositionRef = useRef(0);
@@ -765,10 +775,13 @@ export default function EbooksScreen() {
 
   const fetchSeries = useCallback(async (pageNum: number, reset: boolean) => {
     setSeriesLoading(true);
+    kavitaAPI.clearLastSeriesTotal();
     try {
       const pageSize = 30;
       let raw: Series[] = [];
-      if (selectedCollectionId !== null) {
+      if (searchQuery) {
+        raw = (await kavitaAPI.searchSeriesByName(searchQuery, pageNum, pageSize)) ?? [];
+      } else if (selectedCollectionId !== null) {
         // Collections don't support pagination in the same way, so we fetch all and slice
         raw = await kavitaAPI.getSeriesForCollection(selectedCollectionId);
         // For collections, we don't support pagination - return all results at once
@@ -797,6 +810,7 @@ export default function EbooksScreen() {
       }
       setHasMore(raw.length === pageSize);
       setPage(pageNum);
+      setTotalSeries(kavitaAPI.getLastSeriesTotal());
     } catch {
       // Failed to fetch series
     } finally {
@@ -804,7 +818,7 @@ export default function EbooksScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selectedGenreId, selectedTagId, selectedLibraryId, selectedCollectionId, selectedAuthorId]);
+  }, [selectedGenreId, selectedTagId, selectedLibraryId, selectedCollectionId, selectedAuthorId, searchQuery]);
 
   function selectLibrary(idRaw: string | number | null) {
     const id = idRaw === null ? null : Number(idRaw);
@@ -1018,15 +1032,21 @@ export default function EbooksScreen() {
       <PWAInstallBanner />
       <TabHeader
         title={selectedLibraryId ? libraries.find(l => l.id === selectedLibraryId)?.name || 'Ebooks' : 'Ebooks'}
-        count={series.length}
+        count={totalSeries ?? series.length}
         countLabel="series"
-        hasMore={hasMore}
+        hasMore={totalSeries === null ? hasMore : false}
         serverName="Kavita"
         libraries={libraries}
         selectedLibraryId={selectedLibraryId}
         onSelectLibrary={selectLibrary}
         isSelectionMode={isSelectionMode}
         onToggleSelection={() => isSelectionMode ? exitSelectionMode() : setIsSelectionMode(true)}
+      />
+
+      <SearchBar
+        value={searchInput}
+        onChangeText={setSearchInput}
+        placeholder="Search series…"
       />
 
       <FilterSection

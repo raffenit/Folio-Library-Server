@@ -1,0 +1,55 @@
+import React from 'react';
+import { View, TextInput, TouchableOpacity, Platform } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '../contexts/ThemeContext';
+import { Typography, Spacing, Radius } from '../constants/theme';
+
+interface Props {
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder?: string;
+}
+
+/** Shared search input used by the ebooks and audiobooks tabs. */
+export default function SearchBar({ value, onChangeText, placeholder = 'Search…' }: Props) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginHorizontal: Spacing.base,
+        marginBottom: Spacing.xs,
+        backgroundColor: Platform.OS === 'web' ? `${colors.surface}CC` : colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: Radius.md,
+        paddingHorizontal: Spacing.sm,
+        gap: Spacing.xs,
+      }}
+    >
+      <Ionicons name="search" size={16} color={colors.textMuted} />
+      <TextInput
+        style={{
+          flex: 1,
+          paddingVertical: Spacing.xs,
+          fontSize: Typography.sm,
+          color: colors.textPrimary,
+          ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
+        }}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textMuted}
+        returnKeyType="search"
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
+      {value.length > 0 && (
+        <TouchableOpacity onPress={() => onChangeText('')} hitSlop={8}>
+          <Ionicons name="close-circle" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}

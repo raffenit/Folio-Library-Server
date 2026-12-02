@@ -65,6 +65,12 @@ export class AudiobookshelfProvider implements LibraryProvider {
     return allItems;
   }
 
+  /** Search the whole ABS library by title/author — returns mapped items. */
+  async searchLibraryItems(query: string): Promise<LibraryItem[]> {
+    const items = await absAPI.searchLibraryItems(query);
+    return items.map(item => this.mapABSToLibraryItem(item));
+  }
+
   async search(query: string): Promise<LibraryItem[]> {
     const results = await absAPI.search(query);
     return (results.series || []).map((s: any) => ({
