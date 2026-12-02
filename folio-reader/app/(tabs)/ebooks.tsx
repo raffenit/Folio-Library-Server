@@ -783,7 +783,7 @@ export default function EbooksScreen() {
       const pageSize = 30;
       let raw: Series[] = [];
       if (searchQuery) {
-        raw = (await kavitaAPI.searchSeriesByName(searchQuery, pageNum, pageSize)) ?? [];
+        raw = (await kavitaAPI.searchSeries(searchQuery, pageNum, pageSize)) ?? [];
       } else if (selectedCollectionId !== null) {
         // Collections don't support pagination in the same way, so we fetch all and slice
         raw = await kavitaAPI.getSeriesForCollection(selectedCollectionId);

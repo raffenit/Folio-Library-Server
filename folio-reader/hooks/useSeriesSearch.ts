@@ -4,8 +4,8 @@ import { kavitaAPI, Series } from '../services/kavitaAPI';
 /**
  * Debounced server-side series search shared by every series picker
  * (create-chip modal, context-menu add-select, etc.). Queries the whole
- * library via the Kavita v2 name filter — the locally loaded page is not
- * enough to find every book.
+ * library via Kavita's multi-field filter (name, summary, tags, genres,
+ * writers) — the locally loaded page is not enough to find every book.
  *
  * Returns null while loading or when the endpoint is unavailable, so
  * callers can fall back to filtering whatever they already have.
@@ -20,7 +20,7 @@ export function useSeriesSearch(query: string, enabled: boolean, pageSize = 50):
     }
     let cancelled = false;
     const t = setTimeout(async () => {
-      const res = await kavitaAPI.searchSeriesByName(query, 0, pageSize);
+      const res = await kavitaAPI.searchSeries(query, 0, pageSize);
       if (!cancelled) setResults(res);
     }, 300);
     return () => {

@@ -254,15 +254,19 @@ class KavitaAPI {
   // both shapes and normalize array / PagedList responses.
 
   // SeriesFilterField values (Kavita.Models/DTOs/Filtering/v2/FilterFields)
+  private static readonly FIELD_SUMMARY = 0;
   private static readonly FIELD_NAME = 1;
   private static readonly FIELD_TAGS = 6;
   private static readonly FIELD_WRITERS = 17;
   private static readonly FIELD_GENRES = 18;
-  // FilterComparison.Contains — "value is within any of the entities"
+  // FilterComparison.Contains — "value is within any of the entities" (IList)
   private static readonly CMP_CONTAINS = 5;
+  // FilterComparison.Matches — SQL LIKE %value%, fuzzy text match
+  private static readonly CMP_MATCHES = 7;
   // SeriesSortField.SortName
   private static readonly SORT_NAME = 1;
-  // FilterCombination.And
+  // FilterCombination.Or / And
+  private static readonly COMBO_OR = 0;
   private static readonly COMBO_AND = 1;
 
   private static readonly SERIES_FILTER_V2_ENDPOINTS = ['/api/Series/all-v2', '/api/Series/v2'];
@@ -325,6 +329,76 @@ class KavitaAPI {
       } catch { /* try next endpoint */ }
     }
 
+    return null;
+  }
+
+  /** All Kavita writers (people with role=Writer). Returns [] on failure. */
+  async getWriters(): Promise<{ id: number; name: string }[]> {
+    try {
+      const res = await this.client.get('/api/Metadata/people-by-role', { params: { role: 3 } });
+      return this.extractArray(res.data)
+        .map((p: any) => ({ id: p.id, name: p.name ?? '' }))
+        .filter((p: { id: number; name: string }) => p.id != null);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Multi-field library search: fuzzy (LIKE %q%) on series name and summary,
+   * OR-matched against every tag/genre/writer whose name contains q.
+   * Returns null when every endpoint failed so callers can fall back.
+   */
+  async searchSeries(query: string, page = 0, pageSize = 50): Promise<Series[] | null> {
+    const q = query.trim();
+    if (!q) return this.searchSeriesByName('', page, pageSize);
+    const lower = q.toLowerCase();
+
+    const statements: any[] = [
+      { field: KavitaAPI.FIELD_NAME, comparison: KavitaAPI.CMP_MATCHES, value: q },
+      { field: KavitaAPI.FIELD_SUMMARY, comparison: KavitaAPI.CMP_MATCHES, value: q },
+    ];
+
+    // Resolve metadata names → ids so e.g. "dune" also finds books tagged,
+    // genre'd, or written by something matching the term.
+    const [genres, tags, writers] = await Promise.all([
+      this.getGenres().catch(() => [] as Genre[]),
+      this.getTags().catch(() => [] as Tag[]),
+      this.getWriters().catch(() => [] as { id: number; name: string }[]),
+    ]);
+    const idsMatching = (list: { id: number; title?: string; name?: string }[]) =>
+      list.filter(x => (x.title ?? x.name ?? '').toLowerCase().includes(lower)).map(x => x.id);
+
+    const genreIds = idsMatching(genres);
+    const tagIds = idsMatching(tags);
+    const writerIds = idsMatching(writers);
+    if (genreIds.length) {
+      statements.push({ field: KavitaAPI.FIELD_GENRES, comparison: KavitaAPI.CMP_CONTAINS, value: genreIds.join(',') });
+    }
+    if (tagIds.length) {
+      statements.push({ field: KavitaAPI.FIELD_TAGS, comparison: KavitaAPI.CMP_CONTAINS, value: tagIds.join(',') });
+    }
+    if (writerIds.length) {
+      statements.push({ field: KavitaAPI.FIELD_WRITERS, comparison: KavitaAPI.CMP_CONTAINS, value: writerIds.join(',') });
+    }
+
+    const body = {
+      statements,
+      combination: KavitaAPI.COMBO_OR,
+      sortOptions: { sortField: KavitaAPI.SORT_NAME, isAscending: true },
+      limitTo: 0,
+    };
+    for (const endpoint of KavitaAPI.SERIES_FILTER_V2_ENDPOINTS) {
+      try {
+        const res = await this.client.post(endpoint, body, {
+          params: { pageNumber: page + 1, pageSize },
+        });
+        if (Array.isArray(res.data) || Array.isArray(res.data?.results)) {
+          this.capturePaginationTotal(res.headers);
+          return this.extractArray(res.data);
+        }
+      } catch { /* try next endpoint */ }
+    }
     return null;
   }
 
