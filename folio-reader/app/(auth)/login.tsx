@@ -30,7 +30,7 @@ export default function LoginScreen() {
       >
         <View style={styles.logoContainer}>
           <Image 
-            source={require('../../assets/folio-logo-custom.png')} 
+            source={require('../../assets/folio-logo.png')} 
             style={styles.logoImage} 
             resizeMode="contain" 
           />

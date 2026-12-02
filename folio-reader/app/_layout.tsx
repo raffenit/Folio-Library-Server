@@ -21,22 +21,27 @@ export default function RootLayout() {
   // 1. STATES MUST BE INSIDE THE COMPONENT
   const [isReady, setIsReady] = useState(false);
 
-  // Inject fonts on web startup.
+  // Inject fonts on web startup. In production builds these are already in the
+  // HTML head (pwa-post-build.js) so they load in parallel with the JS bundle;
+  // this effect is the fallback for `expo start` dev mode and is idempotent.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
 
     // 1. Google Fonts (Libre Baskerville, Roboto, Poppins, Mulish)
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = 'https://fonts.googleapis.com/css2?' +
-      'family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&' +
-      'family=Roboto:wght@400;500;700&' +
-      'family=Poppins:wght@400;500;600;700&' +
-      'family=Mulish:wght@400;500;700&' +
-      'display=swap';
-    document.head.appendChild(link);
+    if (!document.querySelector('link[href*="fonts.googleapis.com/css2"]')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?' +
+        'family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&' +
+        'family=Roboto:wght@400;500;700&' +
+        'family=Poppins:wght@400;500;600;700&' +
+        'family=Mulish:wght@400;500;700&' +
+        'display=swap';
+      document.head.appendChild(link);
+    }
 
     // 2. Self-hosted fonts (file must exist in public/fonts/)
+    if (document.querySelector('style[data-folio-fonts]')) return;
     const selfHosted = [
       { name: 'OpenDyslexic', file: '/fonts/OpenDyslexic-Regular.otf',          bold: '/fonts/OpenDyslexic-Bold.otf',         fmt: 'opentype' },
       { name: 'Bookerly',     file: '/fonts/Bookerly.ttf',                       bold: '/fonts/Bookerly Bold.ttf',             fmt: 'truetype' },

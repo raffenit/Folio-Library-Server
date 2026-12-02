@@ -33,12 +33,15 @@ const pwaTags = `
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#0d0d12" />
     <meta name="color-scheme" content="dark" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Folio" />
-    <link rel="apple-touch-icon" href="/assets/icon.png" />
-    <style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Roboto:wght@400;500;700&family=Poppins:wght@400;500;600;700&family=Mulish:wght@400;500;700&display=swap" />
+    <style data-folio-fonts>
+      @font-face { font-family: 'OpenDyslexic'; src: local('OpenDyslexic'), url('/fonts/OpenDyslexic-Regular.otf') format('opentype'); font-weight: normal; font-style: normal; }
+      @font-face { font-family: 'OpenDyslexic'; src: local('OpenDyslexic'), url('/fonts/OpenDyslexic-Bold.otf') format('opentype'); font-weight: bold; font-style: normal; }
+      @font-face { font-family: 'Bookerly'; src: local('Bookerly'), url('/fonts/Bookerly.ttf') format('truetype'); font-weight: normal; font-style: normal; }
+      @font-face { font-family: 'Bookerly'; src: local('Bookerly'), url('/fonts/Bookerly Bold.ttf') format('truetype'); font-weight: bold; font-style: normal; }
+      @font-face { font-family: 'Caroni'; src: local('Caroni'), url('/fonts/Caroni-Regular.otf') format('opentype'); font-weight: normal; font-style: normal; }
       html, body, #root { background-color: #0d0d12; }
       body { margin: 0; padding: 0; }
     </style>`;

@@ -49,7 +49,7 @@ export default function TabHeader({ title, count, countLabel, hasMore, serverNam
         {/* Left: Logo + title + count inline */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Image 
-            source={require('../assets/folio-logo-custom.png')} 
+            source={require('../assets/folio-logo.png')} 
             style={{ width: 24, height: 24 }} 
             resizeMode="contain" 
           />
