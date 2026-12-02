@@ -154,7 +154,7 @@ function ContinueCard({
     >
       {/* Cover image on left */}
       <View style={{ width: 70, height: '100%', position: 'relative' }}>
-        <Image source={coverSource} style={{ width: '100%', height: '100%' }} resizeMode="cover" fadeDuration={200} />
+        <Image source={coverSource} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
         
         {/* Circular progress indicator */}
         {showProgressBar && (

@@ -571,6 +571,7 @@ export default function EbooksScreen() {
   const [hasMore, setHasMore] = useState(true);
   // Seed from the API singleton so the count survives tab remounts without blinking
   const [totalSeries, setTotalSeries] = useState<number | null>(() => kavitaAPI.getLastSeriesTotal());
+  const [librariesReady, setLibrariesReady] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -754,11 +755,12 @@ export default function EbooksScreen() {
     kavitaAPI.getLibraries()
       .then(libs => {
         setLibraries(libs);
+        setLibrariesReady(true);
         if (libs.length > 0 && selectedLibraryId === null) {
           setSelectedLibraryId(libs[0].id);
         }
       })
-      .catch(() => {});
+      .catch(() => setLibrariesReady(true));
   }, [selectedLibraryId]);
 
   // Refresh metadata (genres, tags, on-deck) silently whenever this tab regains focus.
@@ -847,10 +849,17 @@ export default function EbooksScreen() {
       setLoading(false);
       return;
     }
+    if (!librariesReady) {
+      // Wait for the library list so the auto-selected default library is
+      // already active — avoids a wasted "all series" fetch (and count flash)
+      // before the library-scoped fetch replaces it.
+      fetchMetadata(true);
+      return;
+    }
     fetchMetadata(true); // true = force fresh fetch on initial mount
     fetchSeries(0, true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, authLoading]);
+  }, [isAuthenticated, authLoading, librariesReady]);
 
   useEffect(() => {
     if (filterKey === prevFilterKey.current) return;

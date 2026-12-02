@@ -139,6 +139,13 @@ function handleProxy(req, res) {
         res.end(body);
       });
     } else {
+      const contentType = proxyRes.headers['content-type'] || '';
+      // Covers are the main scroll-flicker source: the service worker bypasses
+      // the proxy, so without explicit caching every remount refetches them.
+      // 1h is short enough that metadata cover changes still propagate.
+      if (contentType.startsWith('image/')) {
+        headers['Cache-Control'] = 'public, max-age=3600';
+      }
       res.writeHead(proxyRes.statusCode, headers);
       proxyRes.pipe(res);
     }

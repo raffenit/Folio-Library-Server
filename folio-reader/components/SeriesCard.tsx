@@ -103,7 +103,6 @@ export const SeriesCard = React.memo(function SeriesCard({ series, onPress, onCo
           source={coverSource}
           style={styles.cover}
           resizeMode="cover"
-          fadeDuration={200}
         />
         {/* Hover title overlay - web only */}
         {Platform.OS === 'web' && (
