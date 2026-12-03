@@ -32,7 +32,7 @@ interface ContinueSectionProps {
   minimized?: boolean;
   /** 'tall' shows large portrait cards (home page, which has room to spare). */
   variant?: 'compact' | 'tall';
-  /** Cover width / height for tall cards: 2/3 for books, 1 for audiobooks. */
+  /** Cover width / height: 2/3 for books, 1 for audiobooks. */
   coverAspect?: number;
 }
 
@@ -166,7 +166,7 @@ function ContinueCard({
       {/* Cover image on left */}
       <View style={tall
         ? { width: '100%', aspectRatio: coverAspect, position: 'relative' }
-        : { width: 70, height: '100%', position: 'relative' }}>
+        : { height: '100%', aspectRatio: coverAspect, position: 'relative' }}>
         <Image source={coverSource} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
         
         {/* Circular progress indicator */}
