@@ -122,7 +122,19 @@ export function CoverPickerModal({
     setUploading(true);
     setError('');
     try {
-      await provider.updateSeriesCover(seriesId, urlOrBase64);
+      // On web, picker assets can arrive as blob: URIs when base64 isn't
+      // returned — convert to a data URL so providers get usable image data.
+      let coverInput = urlOrBase64;
+      if (coverInput.startsWith('blob:')) {
+        const blob = await (await fetch(coverInput)).blob();
+        coverInput = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+      }
+      await provider.updateSeriesCover(seriesId, coverInput);
       // Wait longer for Kavita to process and save the cover file
       console.log('[CoverPicker] Upload complete, waiting for server processing...');
       await new Promise(r => setTimeout(r, 3000));

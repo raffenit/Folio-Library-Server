@@ -116,9 +116,13 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isPlaying || !nowPlaying) return;
     const interval = setInterval(() => {
+      // ABS expects absolute item time (track startOffset + position in file),
+      // not the file-relative player.currentTime — otherwise stored progress
+      // reflects only the current chapter/file.
+      const offset = nowPlaying.tracks[nowPlaying.trackIndex]?.startOffset ?? 0;
       absAPI.saveAudioProgress(
         nowPlaying.session.id,
-        player.currentTime,
+        offset + player.currentTime,
         nowPlaying.session.duration,
       );
     }, 30000);
@@ -286,7 +290,10 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
     const np = nowPlayingRef.current;
     const itemId = np?.item.id;
     const sessionId = np?.session?.id;
-    const currentPos = player.currentTime;
+    // Absolute item time — same fix as the periodic sync: player.currentTime is
+    // file-relative, ABS expects trackOffset + file position.
+    const trackOffset = np?.tracks[np.trackIndex]?.startOffset ?? 0;
+    const currentPos = player.currentTime + trackOffset;
     const duration = np?.session?.duration;
 
     // Clear UI immediately — don't block on server sync
