@@ -61,6 +61,27 @@ describe('LibraryProviders', () => {
       expect(kavitaAPI.updateSeriesMetadata).not.toHaveBeenCalled();
     });
 
+    it('should not rename when the editor saves back the fallback name', async () => {
+      (kavitaAPI.getSeriesDetail as jest.Mock).mockResolvedValue({
+        id: 1,
+        name: 'File Name',
+        localizedName: '',
+        libraryId: 1,
+        volumes: []
+      });
+      (kavitaAPI.getSeriesMetadata as jest.Mock).mockResolvedValue({
+        summary: 'Old',
+        genres: [],
+        tags: [],
+        writers: []
+      });
+
+      await provider.updateSeriesMetadata({ id: 1, name: 'File Name', localizedName: 'File Name', summary: 'New' });
+
+      expect(kavitaAPI.updateSeries).not.toHaveBeenCalled();
+      expect(kavitaAPI.updateSeriesMetadata).toHaveBeenCalled();
+    });
+
     it('should not call update endpoints when nothing changed', async () => {
       (kavitaAPI.getSeriesDetail as jest.Mock).mockResolvedValue({
         id: 1,

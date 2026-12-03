@@ -129,7 +129,9 @@ export class KavitaProvider implements LibraryProvider {
     // 1. Update the user-editable display title (localizedName) if changed.
     //    Do not touch `name`, which is scanner-controlled and read-only in Kavita.
     const newLocalizedName = metadata.localizedName ?? metadata.name;
-    const titleChanged = newLocalizedName !== undefined && newLocalizedName !== seriesDetail.localizedName;
+    // With no localizedName the editor shows `name` as a fallback; saving it back unchanged is not a rename.
+    const isNameFallback = !seriesDetail.localizedName && newLocalizedName === seriesDetail.name;
+    const titleChanged = newLocalizedName !== undefined && !isNameFallback && newLocalizedName !== seriesDetail.localizedName;
     if (titleChanged) {
       await kavitaAPI.updateSeries({ id: seriesId, localizedName: newLocalizedName });
     }
