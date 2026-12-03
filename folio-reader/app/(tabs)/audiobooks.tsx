@@ -66,8 +66,7 @@ export default function AudiobooksScreen() {
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [selectedCollectionIds, setSelectedCollectionIds] = useState<string[]>([]);
   const [collectionItems, setCollectionItems] = useState<Set<string>>(new Set());
-  const [genreChipsOpen, setGenreChipsOpen] = useState(false);
-  const [tagChipsOpen, setTagChipsOpen] = useState(false);
+  const [openChipRow, setOpenChipRow] = useState<'genre' | 'tag' | null>(null);
   const [showContinueListening, setShowContinueListening] = useState(true);
   const [continueSectionMinimized, setContinueSectionMinimized] = useState(false);
 
@@ -564,15 +563,15 @@ export default function AudiobooksScreen() {
               />
               <FilterPill
                 label={`Genre${selectedGenreIds.length > 0 ? ` (${selectedGenreIds.length})` : ''}`}
-                icon={genreChipsOpen ? 'chevron-up' : 'chevron-down'}
-                active={genreChipsOpen || selectedGenreIds.length > 0}
-                onPress={() => setGenreChipsOpen(e => !e)}
+                icon={openChipRow === 'genre' ? 'chevron-up' : 'chevron-down'}
+                active={openChipRow === 'genre' || selectedGenreIds.length > 0}
+                onPress={() => setOpenChipRow(r => r === 'genre' ? null : 'genre')}
               />
               <FilterPill
                 label={`Tag${selectedTagIds.length > 0 ? ` (${selectedTagIds.length})` : ''}`}
-                icon={tagChipsOpen ? 'chevron-up' : 'chevron-down'}
-                active={tagChipsOpen || selectedTagIds.length > 0}
-                onPress={() => setTagChipsOpen(e => !e)}
+                icon={openChipRow === 'tag' ? 'chevron-up' : 'chevron-down'}
+                active={openChipRow === 'tag' || selectedTagIds.length > 0}
+                onPress={() => setOpenChipRow(r => r === 'tag' ? null : 'tag')}
               />
               <FilterPill
                 label={chipEditing ? 'Done' : 'Edit'}
@@ -597,7 +596,7 @@ export default function AudiobooksScreen() {
                 <FilterPill label="Select" icon="checkmark-circle-outline" onPress={() => setIsSelectionMode(true)} />
               )}
             </ScrollView>
-            {genreChipsOpen && (
+            {openChipRow === 'genre' && (
             <FilterRowNoLabel
               label="Genre"
               items={genres}
@@ -607,7 +606,7 @@ export default function AudiobooksScreen() {
               editing={chipEditing}
             />
             )}
-            {tagChipsOpen && (
+            {openChipRow === 'tag' && (
             <FilterRowNoLabel
               label="Tag"
               items={tags}

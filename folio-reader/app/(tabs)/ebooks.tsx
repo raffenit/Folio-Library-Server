@@ -300,8 +300,7 @@ export default function EbooksScreen() {
 
   const [libraries, setLibraries] = useState<any[]>([]);
   const [selectedLibraryIds, setSelectedLibraryIds] = useState<number[]>([]);
-  const [genreChipsOpen, setGenreChipsOpen] = useState(false);
-  const [tagChipsOpen, setTagChipsOpen] = useState(false);
+  const [openChipRow, setOpenChipRow] = useState<'genre' | 'tag' | null>(null);
   const [showContinueReading, setShowContinueReading] = useState(true);
   const [continueSectionMinimized, setContinueSectionMinimized] = useState(false);
 
@@ -885,15 +884,15 @@ export default function EbooksScreen() {
           />
           <FilterPill
             label={`Genre${selectedGenreIds.length > 0 ? ` (${selectedGenreIds.length})` : ''}`}
-            icon={genreChipsOpen ? 'chevron-up' : 'chevron-down'}
-            active={genreChipsOpen || selectedGenreIds.length > 0}
-            onPress={() => setGenreChipsOpen(e => !e)}
+            icon={openChipRow === 'genre' ? 'chevron-up' : 'chevron-down'}
+            active={openChipRow === 'genre' || selectedGenreIds.length > 0}
+            onPress={() => setOpenChipRow(r => r === 'genre' ? null : 'genre')}
           />
           <FilterPill
             label={`Tag${selectedTagIds.length > 0 ? ` (${selectedTagIds.length})` : ''}`}
-            icon={tagChipsOpen ? 'chevron-up' : 'chevron-down'}
-            active={tagChipsOpen || selectedTagIds.length > 0}
-            onPress={() => setTagChipsOpen(e => !e)}
+            icon={openChipRow === 'tag' ? 'chevron-up' : 'chevron-down'}
+            active={openChipRow === 'tag' || selectedTagIds.length > 0}
+            onPress={() => setOpenChipRow(r => r === 'tag' ? null : 'tag')}
           />
           <FilterPill
             label={chipEditing ? 'Done' : 'Edit'}
@@ -928,7 +927,7 @@ export default function EbooksScreen() {
             />
           )}
         </ScrollView>
-        {genreChipsOpen && (
+        {openChipRow === 'genre' && (
         <FilterRowNoLabel
           label="Genre"
           items={genres}
@@ -939,7 +938,7 @@ export default function EbooksScreen() {
           editing={chipEditing}
         />
         )}
-        {tagChipsOpen && (
+        {openChipRow === 'tag' && (
         <FilterRowNoLabel
           label="Tag"
           items={tags}
