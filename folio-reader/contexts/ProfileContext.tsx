@@ -266,6 +266,22 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       const serverProfiles: Profile[] = data.profiles.profiles || [];
       const serverActiveId = data.profiles.activeProfileId;
       
+      // Restore global server config even without profiles: settings sync uploads it regardless.
+      const serverConfig = data.profiles.serverConfig;
+      if (serverConfig) {
+        console.log('[ProfileSync] Restoring server config from cloud');
+        if (serverConfig.kavita?.url) await storage.setItem('folio_kavita_server_url', serverConfig.kavita.url);
+        if (serverConfig.kavita?.apiKey) await storage.setItem('folio_kavita_api_key', serverConfig.kavita.apiKey);
+        if (serverConfig.kavita?.username) await storage.setItem('folio_kavita_username', serverConfig.kavita.username);
+        if (serverConfig.kavita?.password) await storage.setItem('folio_kavita_password', serverConfig.kavita.password);
+        if (serverConfig.abs?.url) await storage.setItem('folio_abs_server_url', serverConfig.abs.url);
+        if (serverConfig.abs?.apiKey) await storage.setItem('folio_abs_api_key', serverConfig.abs.apiKey);
+        if (serverConfig.abs?.username) await storage.setItem('folio_abs_username', serverConfig.abs.username);
+        if (serverConfig.abs?.password) await storage.setItem('folio_abs_password', serverConfig.abs.password);
+        if (serverConfig.activeServerType) await storage.setItem('folio_active_server_type', serverConfig.activeServerType);
+        if (serverConfig.googleBooks?.apiKey) await storage.setItem(STORAGE_KEYS.GOOGLE_BOOKS.API_KEY, serverConfig.googleBooks.apiKey);
+      }
+
       if (serverProfiles.length > 0) {
         // Simple merge: use server profiles if they exist
         // Future: could do smarter merge based on timestamps
@@ -280,22 +296,6 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
           }
         }
         
-        // Restore global server config if present
-        const serverConfig = data.profiles.serverConfig;
-        if (serverConfig) {
-          console.log('[ProfileSync] Restoring server config from cloud');
-          if (serverConfig.kavita?.url) await storage.setItem('folio_kavita_server_url', serverConfig.kavita.url);
-          if (serverConfig.kavita?.apiKey) await storage.setItem('folio_kavita_api_key', serverConfig.kavita.apiKey);
-          if (serverConfig.kavita?.username) await storage.setItem('folio_kavita_username', serverConfig.kavita.username);
-          if (serverConfig.kavita?.password) await storage.setItem('folio_kavita_password', serverConfig.kavita.password);
-          if (serverConfig.abs?.url) await storage.setItem('folio_abs_server_url', serverConfig.abs.url);
-          if (serverConfig.abs?.apiKey) await storage.setItem('folio_abs_api_key', serverConfig.abs.apiKey);
-          if (serverConfig.abs?.username) await storage.setItem('folio_abs_username', serverConfig.abs.username);
-          if (serverConfig.abs?.password) await storage.setItem('folio_abs_password', serverConfig.abs.password);
-          if (serverConfig.activeServerType) await storage.setItem('folio_active_server_type', serverConfig.activeServerType);
-          if (serverConfig.googleBooks?.apiKey) await storage.setItem(STORAGE_KEYS.GOOGLE_BOOKS.API_KEY, serverConfig.googleBooks.apiKey);
-        }
-
         setLastSyncTime(Date.now());
         console.log('[ProfileSync] Downloaded from cloud:', serverProfiles.length, 'profiles');
         return true;
