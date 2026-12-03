@@ -398,9 +398,11 @@ async function handleABSCoverProxy(req, res) {
 }
 
 // GET /openlibrary-proxy?url=... — fetch any openlibrary URL server-side, following redirects
-function handleOpenLibraryProxy(req, res, redirectCount = 0) {
-  const parsed = new URL(req.url, 'http://localhost');
-  let targetUrl = parsed.searchParams.get('url');
+function handleOpenLibraryProxy(req, res, targetUrl = null, redirectCount = 0) {
+  if (!targetUrl) {
+    const parsed = new URL(req.url, 'http://localhost');
+    targetUrl = parsed.searchParams.get('url');
+  }
   if (!targetUrl || !targetUrl.startsWith('https://')) {
     res.writeHead(400); res.end(JSON.stringify({ error: 'Missing or invalid url param' })); return;
   }
@@ -408,7 +410,7 @@ function handleOpenLibraryProxy(req, res, redirectCount = 0) {
   https.get(targetUrl, { headers: { 'User-Agent': 'KavitaReader/1.0' } }, (upstream) => {
     if ((upstream.statusCode === 301 || upstream.statusCode === 302 || upstream.statusCode === 307 || upstream.statusCode === 308) && upstream.headers.location) {
       upstream.resume();
-      handleOpenLibraryProxy(req, res, redirectCount + 1);
+      handleOpenLibraryProxy(req, res, upstream.headers.location, redirectCount + 1);
       return;
     }
     const ct = upstream.headers['content-type'] || 'application/octet-stream';
