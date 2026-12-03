@@ -17,6 +17,11 @@ Find by **symbol name** ([navigation.md](../../../../.devin/rules/navigation.md)
 | Audiobookshelf | `services/audiobookshelfAPI.ts` | `absAPI`, class methods on `AudiobookshelfAPI` |
 | Kavita | `services/kavitaAPI.ts` | `kavitaAPI`, `pickBestFile`, `chapterEffectiveFormat` |
 | Stats / duration | `services/stats.ts` | `formatDuration`, `getDayName` |
+| Kavita placeholders (±100000) | `services/kavitaSentinels.ts` | `isKavitaSentinel`, `realNumber` |
+| Kavita metadata edit locks | `services/kavitaMetadataLocks.ts` | `withEditLocks` |
+| Cover upload prep (WebP→JPEG) | `services/coverImage.ts` | `prepareCoverForUpload`, `needsTranscode` |
+| Cover cache busting | `services/coverVersion.ts` | `bumpCoverVersion`, `getCoverToken`, `useCoverVersion` |
+| Back with fallback | `services/navigation.ts` | `goBack` |
 
 ## UI building blocks
 

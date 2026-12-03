@@ -8,17 +8,23 @@ interface Props {
   value: string;
   onChangeText: (text: string) => void;
   placeholder?: string;
+  /** Left/right margin; defaults to the screen gutter. */
+  inset?: number;
 }
 
+/** Left inset that lines the search bar up with the first filter dropdown
+ *  (filter bar content padding plus its 1px web border). */
+export const FILTER_BAR_INSET = Spacing.sm + (Platform.OS === 'web' ? 1 : 0);
+
 /** Shared search input used by the ebooks and audiobooks tabs. */
-export default function SearchBar({ value, onChangeText, placeholder = 'Search…' }: Props) {
+export default function SearchBar({ value, onChangeText, placeholder = 'Search…', inset = Spacing.base }: Props) {
   const { colors } = useTheme();
   return (
     <View
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        marginHorizontal: Spacing.base,
+        marginHorizontal: inset,
         marginBottom: Spacing.xs,
         backgroundColor: Platform.OS === 'web' ? `${colors.surface}CC` : colors.surface,
         borderWidth: 1,

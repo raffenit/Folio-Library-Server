@@ -27,7 +27,7 @@ import GenreTagContextMenu, { ChipType } from '../../components/GenreTagContextM
 import BulkEditModal from '../../components/BulkEditModal';
 import { useSeriesContextMenu } from '../../hooks/useSeriesContextMenu';
 import { useSeriesSearch } from '../../hooks/useSeriesSearch';
-import SearchBar from '../../components/SearchBar';
+import SearchBar, { FILTER_BAR_INSET } from '../../components/SearchBar';
 import { Typography, Spacing, Radius } from '../../constants/theme';
 import { storage } from '../../services/storage';
 import { STORAGE_KEYS } from '../../constants/config';
@@ -35,6 +35,7 @@ import { FilterDropdown, FilterPill, FilterKind } from '../../components/FilterD
 import { FilterRowNoLabel } from '../../components/FilterComponents';
 import { Ionicons } from '@expo/vector-icons';
 import { PWAInstallBanner } from '../../components/PWAInstallBanner';
+import { useCoverVersion } from '../../services/coverVersion';
 import TabHeader from '../../components/TabHeader';
 import { ContinueSection, ContinueItem } from '../../components/ContinueSection';
 
@@ -242,6 +243,8 @@ function SetupPrompt() {
 
 export default function EbooksScreen() {
   const router = useRouter();
+  // Re-render Continue Reading covers after an upload (URLs carry per-series tokens).
+  useCoverVersion();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { colors } = useTheme();
   const { numColumns, cardWidth } = useGridColumns();
@@ -841,6 +844,7 @@ export default function EbooksScreen() {
         value={searchInput}
         onChangeText={setSearchInput}
         placeholder="Search series…"
+        inset={FILTER_BAR_INSET}
       />
 
       {/* Filter bar: dropdowns for library/collection/author, chip rows for genre/tag */}

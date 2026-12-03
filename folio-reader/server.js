@@ -282,8 +282,8 @@ async function handleCoverProxy(req, res) {
     console.log(`[cover-proxy] seriesId=${seriesId} imageUrl=${imageUrl}`);
 
     const dataUrl = await fetchDataUrl(imageUrl);
-    const rawBase64 = dataUrl.replace(/^data:[^;]+;base64,/, '');
-    const payload = JSON.stringify({ id: seriesId, url: rawBase64, fromBase64: true });
+    const rawBase64 = dataUrl.slice(dataUrl.indexOf('base64,') + 'base64,'.length);
+    const payload = JSON.stringify({ id: seriesId, url: rawBase64, fromBase64: true, lockCover: true });
 
     const kavita = new URL(KAVITA_INTERNAL_URL);
     const uploadPath = '/api/Upload/series' + (apiKey ? `?apiKey=${encodeURIComponent(apiKey)}` : '');

@@ -15,6 +15,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { Typography, Spacing, Radius, ColorScheme } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { storage } from '../../services/storage';
+import { goBack } from '../../services/navigation';
 
 // Storage keys for reader preferences
 const STORAGE_KEY_READING_DIRECTION = 'folio_comic_reading_direction';
@@ -463,7 +464,7 @@ export default function ImageReaderScreen() {
 
       {showHeader && (
         <View style={styles.header}>
-          <TouchableOpacity style={styles.headerBtn} onPress={() => router.back()}>
+          <TouchableOpacity style={styles.headerBtn} onPress={() => goBack(router, params.seriesId ? `/series/${params.seriesId}` : '/(tabs)/ebooks')}>
             <Ionicons name="chevron-back" size={22} color={Colors.textPrimary} />
           </TouchableOpacity>
           <Text style={styles.headerTitle} numberOfLines={1}>

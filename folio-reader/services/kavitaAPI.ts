@@ -1,3 +1,6 @@
+import { getCoverToken } from './coverVersion';
+import { stripDataUrlPrefix } from './coverImage';
+import { withEditLocks } from './kavitaMetadataLocks';
 import axios, { AxiosInstance } from 'axios';
 import { Platform } from 'react-native';
 import { KAVITA_ENDPOINTS, tryEndpoints } from '../config/kavitaEndpoints';
@@ -1116,7 +1119,11 @@ class KavitaAPI {
   }
 
   async updateSeries(series: Partial<Series> & { id: number; [key: string]: any }): Promise<void> {
-    await this.client.post('/api/Series/update', series);
+    // Kavita treats omitted lock flags as false; a missing coverImageLocked
+    // resets an uploaded cover to the file's embedded image. Send the full
+    // current record so only the supplied fields change.
+    const current = (await this.client.get(`/api/Series/${series.id}`)).data ?? {};
+    await this.client.post('/api/Series/update', { ...current, ...series });
     this.invalidateFilteredCache();
   }
 
@@ -1185,7 +1192,11 @@ class KavitaAPI {
   }
 
   async updateSeriesMetadata(metadata: SeriesMetadata): Promise<void> {
-    await this.client.post('/api/Series/metadata', { seriesMetadata: metadata });
+    // Kavita's scanner re-imports genres/tags/writers/summary from the book
+    // files unless the field is locked, so an edit (e.g. removing a genre)
+    // reverts on the next scan. Lock every field this update changes.
+    const previous = await this.getSeriesMetadata(metadata.seriesId ?? metadata.id);
+    await this.client.post('/api/Series/metadata', { seriesMetadata: withEditLocks(metadata, previous) });
     this.invalidateFilteredCache();
   }
 
@@ -1627,90 +1638,21 @@ class KavitaAPI {
   // ── Cover upload ─────────────────────────────────────────────────────────────
 
   async uploadSeriesCover(seriesId: number, base64DataUrl: string): Promise<void> {
-    // Log upload details
-    const format = base64DataUrl.match(/^data:image\/(\w+);/)?.[1] || 'png';
-    const sizeKB = Math.round(base64DataUrl.length / 1024);
-    console.log(`[KavitaAPI] Uploading cover for series ${seriesId}: format=${format}, size=${sizeKB}KB`);
-    
-    // Check series before upload
-    let coverBefore: string | undefined;
+    // Kavita wants raw base64 (no data: prefix). lockCover keeps scans and
+    // metadata refreshes from regenerating the cover from the book file.
+    // Don't follow up with /api/Series/update: omitting coverImageLocked there
+    // unlocks the cover and resets it to the file's embedded image.
     try {
-      const seriesRes = await this.client.get(`/api/Series/${seriesId}`);
-      coverBefore = seriesRes.data?.coverImage;
-      console.log(`[KavitaAPI] Series ${seriesId} before upload: coverImage=${coverBefore || 'none'}`);
-    } catch (e) {
-      console.log(`[KavitaAPI] Could not get series before upload:`, e);
-    }
-    
-    try {
-      console.log(`[KavitaAPI] POST /api/Upload/series with JWT: ${this.jwtToken ? 'present' : 'missing'}`);
-   
-      // When fromBase64 is true, Kavita expects just the base64 data without the data URL prefix
-      const base64Data = base64DataUrl.replace(/^data:image\/\w+;base64,/, '');
-
-      // Send as JSON with fromBase64 flag - tells Kavita the URL is base64 data, not a remote URL
-      // Based on Kavita source code: UploadFileDto has id, url, and fromBase64 fields
-      const response = await this.client.post('/api/Upload/series', { 
-        id: seriesId, 
-        url: base64Data,
-        fromBase64: true 
+      await this.client.post('/api/Upload/series', {
+        id: seriesId,
+        url: stripDataUrlPrefix(base64DataUrl),
+        fromBase64: true,
+        lockCover: true,
       });
-
-      console.log(`[KavitaAPI] Cover upload response: ${response.status}`, JSON.stringify(response.data));
-      
-      // Wait a moment then check series after upload
-      await new Promise(r => setTimeout(r, 500));
-      
-      // Try to trigger a library scan to process the new cover
-      try {
-        const seriesRes = await this.client.get(`/api/Series/${seriesId}`);
-        const libraryId = seriesRes.data?.libraryId;
-        if (libraryId) {
-          console.log(`[KavitaAPI] Triggering library scan for library ${libraryId}...`);
-          await this.scanLibrary(libraryId);
-          console.log(`[KavitaAPI] Library scan triggered`);
-          
-          // Wait for scan to process
-          await new Promise(r => setTimeout(r, 2000));
-        }
-      } catch (scanErr) {
-        console.log(`[KavitaAPI] Library scan failed:`, scanErr);
-      }
-
-      try {
-        const seriesRes = await this.client.get(`/api/Series/${seriesId}`);
-        const coverAfter = seriesRes.data?.coverImage;
-        console.log(`[KavitaAPI] Series ${seriesId} after upload: coverImage=${coverAfter || 'none'}`);
-        
-        // If coverImage changed, try to force a metadata refresh
-        if (coverBefore !== coverAfter) {
-          console.log(`[KavitaAPI] Cover image path changed, triggering series refresh...`);
-          try {
-            // Try to refresh the series by calling update with minimal data
-            await this.client.post('/api/Series/update', { 
-              id: seriesId, 
-              name: seriesRes.data.name,
-              localizedName: seriesRes.data.localizedName || seriesRes.data.name
-            });
-            console.log(`[KavitaAPI] Series refresh triggered`);
-          } catch (refreshErr) {
-            console.log(`[KavitaAPI] Series refresh failed:`, refreshErr);
-          }
-        }
-      } catch (e) {
-        console.log(`[KavitaAPI] Could not get series after upload:`, e);
-      }
+      this.invalidateFilteredCache();
     } catch (e: any) {
-      console.error(`[KavitaAPI] Cover upload error:`, {
-        status: e?.response?.status,
-        statusText: e?.response?.statusText,
-        data: e?.response?.data,
-        message: e?.message,
-        url: e?.config?.url,
-        hasJwt: !!this.jwtToken
-      });
       const kavitaMsg = e?.response?.data?.title ?? e?.response?.data ?? e?.message ?? 'Unknown error';
-      throw new Error(`Cover upload failed: ${kavitaMsg}`);
+      throw new Error(`Cover upload failed: ${typeof kavitaMsg === 'string' ? kavitaMsg : JSON.stringify(kavitaMsg)}`);
     }
   }
 
@@ -1732,7 +1674,8 @@ class KavitaAPI {
   getSeriesCoverUrl(seriesId: number, bustCache?: boolean): string {
     // Image URLs must use apiKey param (JWT can't be passed in URL for img tags)
     const params = this.apiKey ? `&apiKey=${encodeURIComponent(this.apiKey)}` : '';
-    const cacheBust = bustCache ? `&t=${Date.now()}` : '';
+    const token = getCoverToken('kavita', seriesId);
+    const cacheBust = (bustCache ? `&t=${Date.now()}` : '') + (token ? `&ct=${token}` : '');
     const url = `${this.serverUrl}/api/image/series-cover?seriesId=${seriesId}${params}${cacheBust}`;
     return this.proxyOrigin ? proxyUrl(url) : url;
   }

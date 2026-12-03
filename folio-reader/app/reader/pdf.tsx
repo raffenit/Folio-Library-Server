@@ -11,6 +11,7 @@ import {
 import PdfRenderer from '../../components/PdfRenderer';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { kavitaAPI, ChapterInfo } from '../../services/kavitaAPI';
+import { goBack } from '../../services/navigation';
 import { useTheme } from '../../contexts/ThemeContext';
 import { Typography, Spacing, Radius, ColorScheme } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,7 +20,7 @@ export default function PDFReaderScreen() {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
   const Colors = colors;
-  const params = useLocalSearchParams<{ chapterId: string; title: string }>();
+  const params = useLocalSearchParams<{ chapterId: string; title: string; seriesId?: string }>();
   const chapterId = Number(params.chapterId);
 
   // 1. Create a state to hold the "suitcase" (ChapterInfo)
@@ -73,7 +74,7 @@ export default function PDFReaderScreen() {
       <View style={styles.centered}>
         <Ionicons name="alert-circle-outline" size={40} color={Colors.error} />
         <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity onPress={() => router.back()} style={styles.goBack}>
+        <TouchableOpacity onPress={() => goBack(router, params.seriesId ? `/series/${params.seriesId}` : '/(tabs)/ebooks')} style={styles.goBack}>
           <Text style={styles.goBackText}>← Go back</Text>
         </TouchableOpacity>
       </View>
@@ -86,7 +87,7 @@ export default function PDFReaderScreen() {
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.headerBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.headerBtn} onPress={() => goBack(router, params.seriesId ? `/series/${params.seriesId}` : '/(tabs)/ebooks')}>
           <Ionicons name="chevron-back" size={22} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{params.title || 'PDF Reader'}</Text>

@@ -30,6 +30,10 @@ interface ContinueSectionProps {
   onPlay?: (item: ContinueItem) => void;
   isPlaying?: (item: ContinueItem) => boolean;
   minimized?: boolean;
+  /** 'tall' shows large portrait cards (home page, which has room to spare). */
+  variant?: 'compact' | 'tall';
+  /** Cover width / height for tall cards: 2/3 for books, 1 for audiobooks. */
+  coverAspect?: number;
 }
 
 // ── Circular Progress Indicator ───────────────────────────────────────────────
@@ -91,19 +95,26 @@ function CircularProgress({ progress, size = 24, strokeWidth = 3 }: { progress: 
 
 // ── Individual Card ───────────────────────────────────────────────────────────
 
+const TALL_CARD_WIDTH = 180;
+
 function ContinueCard({
   item,
   onPress,
   onContextMenu,
   onPlay,
   isPlaying,
+  variant = 'compact',
+  coverAspect = 2 / 3,
 }: {
   item: ContinueItem;
   onPress: () => void;
   onContextMenu?: (x: number, y: number) => void;
   onPlay?: () => void;
   isPlaying?: boolean;
+  variant?: 'compact' | 'tall';
+  coverAspect?: number;
 }) {
+  const tall = variant === 'tall';
   const { colors } = useTheme();
   const ref = React.useRef<View>(null);
   const [isHovered, setIsHovered] = React.useState(false);
@@ -133,15 +144,15 @@ function ContinueCard({
       delayLongPress={400}
       activeOpacity={0.85}
       style={{
-        width: 220,
-        height: 90,
-        marginRight: Spacing.sm,
+        width: tall ? TALL_CARD_WIDTH : 220,
+        height: tall ? undefined : 90,
+        marginRight: tall ? Spacing.md : Spacing.sm,
         borderRadius: Radius.md,
         overflow: 'hidden',
         backgroundColor: colors.surface,
         borderWidth: 1,
         borderColor: isHovered ? colors.accent : colors.border,
-        flexDirection: 'row',
+        flexDirection: tall ? 'column' : 'row',
         ...(Platform.OS === 'web' ? {
           boxShadow: isHovered ? '0 4px 12px rgba(0,0,0,0.15)' : '0 2px 8px rgba(0,0,0,0.08)',
           transition: 'all 0.2s ease',
@@ -153,13 +164,15 @@ function ContinueCard({
       })}
     >
       {/* Cover image on left */}
-      <View style={{ width: 70, height: '100%', position: 'relative' }}>
+      <View style={tall
+        ? { width: '100%', aspectRatio: coverAspect, position: 'relative' }
+        : { width: 70, height: '100%', position: 'relative' }}>
         <Image source={coverSource} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
         
         {/* Circular progress indicator */}
         {showProgressBar && (
           <View style={{ position: 'absolute', bottom: 6, right: 6 }}>
-            <CircularProgress progress={item.progress} size={28} strokeWidth={3} />
+            <CircularProgress progress={item.progress} size={tall ? 36 : 28} strokeWidth={3} />
           </View>
         )}
 
@@ -201,8 +214,10 @@ function ContinueCard({
       </View>
 
       {/* Text info on right */}
-      <View style={{ flex: 1, padding: Spacing.sm, paddingLeft: Spacing.sm, justifyContent: 'flex-start' }}>
-        <Text numberOfLines={2} style={{ fontSize: 14, color: colors.textPrimary, lineHeight: 18, fontWeight: Typography.semibold }}>
+      <View style={tall
+        ? { padding: Spacing.sm, minHeight: 84 }
+        : { flex: 1, padding: Spacing.sm, paddingLeft: Spacing.sm, justifyContent: 'flex-start' }}>
+        <Text numberOfLines={2} style={{ fontSize: tall ? 15 : 14, color: colors.textPrimary, lineHeight: tall ? 20 : 18, fontWeight: Typography.semibold }}>
           {item.title}
         </Text>
         {item.subtitle && (
@@ -233,6 +248,8 @@ export function ContinueSection({
   onPlay,
   isPlaying,
   minimized = false,
+  variant = 'compact',
+  coverAspect,
 }: ContinueSectionProps) {
   const { colors } = useTheme();
 
@@ -280,6 +297,8 @@ export function ContinueSection({
               onContextMenu={onContextMenu ? (x, y) => onContextMenu(item, x, y) : undefined}
               onPlay={onPlay ? () => onPlay(item) : undefined}
               isPlaying={isPlaying ? isPlaying(item) : false}
+              variant={variant}
+              coverAspect={coverAspect}
             />
           ))}
         </ScrollView>

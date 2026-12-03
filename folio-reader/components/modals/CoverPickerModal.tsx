@@ -19,6 +19,7 @@ import { Typography, Spacing, Radius } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { makeStyles } from './modalStyles';
 import { bumpCoverVersion } from '@/services/coverVersion';
+import { prepareCoverForUpload } from '@/services/coverImage';
 
 interface CoverPickerProps {
   visible: boolean;
@@ -122,24 +123,14 @@ export function CoverPickerModal({
     setUploading(true);
     setError('');
     try {
-      // On web, picker assets can arrive as blob: URIs when base64 isn't
-      // returned — convert to a data URL so providers get usable image data.
-      let coverInput = urlOrBase64;
-      if (coverInput.startsWith('blob:')) {
-        const blob = await (await fetch(coverInput)).blob();
-        coverInput = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = () => reject(reader.error);
-          reader.readAsDataURL(blob);
-        });
-      }
+      // blob: URIs, WebP and other formats Kavita can't use are converted to JPEG.
+      const coverInput = await prepareCoverForUpload(urlOrBase64);
       await provider.updateSeriesCover(seriesId, coverInput);
       // Wait longer for Kavita to process and save the cover file
       console.log('[CoverPicker] Upload complete, waiting for server processing...');
       await new Promise(r => setTimeout(r, 3000));
       console.log('[CoverPicker] Delay complete, notifying parent to refresh');
-      bumpCoverVersion();
+      bumpCoverVersion({ provider: providerType, id: seriesId });
       onSaved();
       onClose();
     } catch (e: any) {

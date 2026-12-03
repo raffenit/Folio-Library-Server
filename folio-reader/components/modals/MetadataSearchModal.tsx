@@ -10,6 +10,8 @@ import {
   ScrollView,
 } from 'react-native';
 import { LibraryFactory } from '@/services/LibraryFactory';
+import { bumpCoverVersion } from '@/services/coverVersion';
+import { prepareCoverForUpload } from '@/services/coverImage';
 import { SearchFactory } from '@/services/SearchFactory';
 import { SearchMetadataResult } from '@/services/SearchProvider';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -164,9 +166,10 @@ export function MetadataSearchModal({
       }
 
       if (applyFields.cover && selected.coverUploadUrl) {
-        await provider.updateSeriesCover(seriesId, selected.coverUploadUrl);
+        await provider.updateSeriesCover(seriesId, await prepareCoverForUpload(selected.coverUploadUrl));
         // Cover updates sometimes take a second to stick on some providers
         await new Promise(r => setTimeout(r, 1000));
+        bumpCoverVersion({ provider: providerType, id: seriesId });
       }
 
       onApplied();
