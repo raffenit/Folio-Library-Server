@@ -15,8 +15,8 @@ After=network-online.target docker.service
 [Service]
 Type=oneshot
 StateDirectory=folio-autodeploy
-Environment=FOLIO_REPO_DIR=$REPO_DIR
-ExecStart=/usr/bin/env bash $REPO_DIR/deploy/folio-autodeploy.sh
+Environment="FOLIO_REPO_DIR=$REPO_DIR"
+ExecStart=/usr/bin/env bash "$REPO_DIR/deploy/folio-autodeploy.sh"
 UNIT
 
 cat > /etc/systemd/system/folio-autodeploy.timer <<UNIT
