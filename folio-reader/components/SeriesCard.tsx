@@ -37,8 +37,8 @@ export const SeriesCard = React.memo(function SeriesCard({ series, onPress, onCo
   const { colors } = useTheme();
   const progress = (series.progress || 0) * 100;
 
-  // Handle both LibraryItem (title) and raw Kavita Series (name)
-  const seriesTitle = (series as any).title || (series as any).name || 'Unknown';
+  // Handle both LibraryItem (title) and raw Kavita Series (localizedName overrides scanner name)
+  const seriesTitle = (series as any).localizedName || (series as any).title || (series as any).name || 'Unknown';
   const seriesProvider = (series as any).provider || 'kavita';
 
   const provider = LibraryFactory.getProvider(seriesProvider);
@@ -139,8 +139,8 @@ export const SeriesCardLarge = React.memo(function SeriesCardLarge({ series, onP
   const isAbs = series.provider === 'abs' || series.mediaType === 'audiobook';
   const realId = series.id;
 
-  // Handle both LibraryItem (title) and raw Kavita Series (name)
-  const seriesTitle = (series as any).title || (series as any).name || 'Unknown';
+  // Handle both LibraryItem (title) and raw Kavita Series (localizedName overrides scanner name)
+  const seriesTitle = (series as any).localizedName || (series as any).title || (series as any).name || 'Unknown';
 
   const provider = LibraryFactory.getProvider(series.provider || 'kavita');
   // Memoize coverUrl to prevent regeneration on every render (causes image reload flicker)
