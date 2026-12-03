@@ -26,7 +26,8 @@ export class OpenLibrarySearchProvider implements SearchProvider {
       const json = await res.json();
       const results = (json.docs ?? []).map((doc: any): SearchMetadataResult => {
         const coverId = doc.cover_i;
-        const thumb = coverId ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg` : undefined;
+        // -L is Open Library's largest standard rendition (~600px+)
+        const thumb = coverId ? `https://covers.openlibrary.org/b/id/${coverId}-L.jpg` : undefined;
         
         return {
           source: this.getSourceId(),

@@ -157,11 +157,17 @@ export function CoverPickerModal({
       // Merge all results, filtering for items with covers
       const allResults = providerResults.flatMap(pr => pr.results).filter(r => r.coverUploadUrl);
       
-      // Deduplicate by cover URL (same image from different sources)
+      // Deduplicate by cover URL (same image from different sources).
+      // Normalize size variants so e.g. OpenLibrary -S/-M/-L and Google
+      // zoom= levels of the same cover count as duplicates — but keep the
+      // full path, since different books on the same host are NOT dupes.
       const seenUrls = new Set<string>();
       const uniqueResults = allResults.filter(r => {
         if (!r.coverUploadUrl) return false;
-        const normalized = r.coverUploadUrl.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+        const normalized = r.coverUploadUrl
+          .replace(/^https?:\/\//, '')
+          .replace(/-(S|M|L)\.jpg(?=$|\?)/i, '.jpg')
+          .replace(/([?&])zoom=\d+/, '$1');
         if (seenUrls.has(normalized)) return false;
         seenUrls.add(normalized);
         return true;

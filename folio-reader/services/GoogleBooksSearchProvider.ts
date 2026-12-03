@@ -46,7 +46,11 @@ export class GoogleBooksSearchProvider implements SearchProvider {
       const json = await res.json();
       const results = (json.items ?? []).map((item: any): SearchMetadataResult => {
         const v = item.volumeInfo ?? {};
-        const thumb = v.imageLinks?.thumbnail ?? v.imageLinks?.smallThumbnail;
+        // Prefer the largest available rendition — covers get downscaled for
+        // display anyway, and the upload path benefits from maximum resolution.
+        const links = v.imageLinks ?? {};
+        const thumb = links.extraLarge ?? links.large ?? links.medium ?? links.small
+          ?? links.thumbnail ?? links.smallThumbnail;
         const thumbHttps = thumb ? thumb.replace('http://', 'https://') : undefined;
         
         return {
