@@ -31,23 +31,25 @@ fi
 git_repo fetch --quiet "$REMOTE" "$BRANCH"
 head="$(git_repo rev-parse HEAD)"
 upstream="$(git_repo rev-parse FETCH_HEAD)"
+deployed="$(cat "$STATE_DIR/deployed-sha" 2>/dev/null || true)"
 
-if [ "$head" != "$upstream" ]; then
-  if ! git_repo diff --quiet HEAD --; then
-    echo "Tracked files have local changes; not pulling $upstream"
-    exit 1
-  fi
-  if ! git_repo merge --quiet --ff-only FETCH_HEAD; then
-    echo "Local commits diverge from $BRANCH; not pulling $upstream"
-    exit 1
-  fi
-  head="$upstream"
-  echo "Pulled $BRANCH at ${head:0:7}"
+if [ "$head" = "$upstream" ] && [ "$head" = "$deployed" ]; then
+  exit 0
 fi
 
-deployed="$(cat "$STATE_DIR/deployed-sha" 2>/dev/null || true)"
-if [ "$head" = "$deployed" ]; then
-  exit 0
+# Docker builds from the working tree, so only deploy exactly what GitHub has.
+if ! git_repo diff --quiet HEAD --; then
+  echo "Tracked files have local changes; not deploying ${upstream:0:7}"
+  exit 1
+fi
+if [ "$head" != "$upstream" ]; then
+  git_repo merge --quiet --ff-only FETCH_HEAD || true
+  head="$(git_repo rev-parse HEAD)"
+  if [ "$head" != "$upstream" ]; then
+    echo "Local commits are not on GitHub $BRANCH; not deploying"
+    exit 1
+  fi
+  echo "Pulled $BRANCH at ${head:0:7}"
 fi
 
 echo "Rebuilding $SERVICES at ${head:0:7}"
