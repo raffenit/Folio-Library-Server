@@ -36,6 +36,7 @@ jest.mock('./services/kavitaAPI', () => ({
   kavitaAPI: {
     getSeriesMetadata: jest.fn(),
     getSeriesDetail: jest.fn(),
+    updateSeries: jest.fn(),
     updateSeriesMetadata: jest.fn(),
     getSeriesCoverUrl: jest.fn(),
     uploadSeriesCover: jest.fn(),

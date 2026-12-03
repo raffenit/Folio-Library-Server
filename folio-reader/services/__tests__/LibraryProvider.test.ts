@@ -39,6 +39,71 @@ describe('LibraryProviders', () => {
       await provider.updateSeriesCover(1, 'http://example.com/cover.jpg');
       expect(kavitaAPI.uploadSeriesCoverFromUrl).toHaveBeenCalledWith(1, 'http://example.com/cover.jpg');
     });
+
+    it('should update only localizedName when title changes', async () => {
+      (kavitaAPI.getSeriesDetail as jest.Mock).mockResolvedValue({
+        id: 1,
+        name: 'Original Name',
+        localizedName: 'Original Name',
+        libraryId: 1,
+        volumes: []
+      });
+      (kavitaAPI.getSeriesMetadata as jest.Mock).mockResolvedValue({
+        summary: 'Test Summary',
+        genres: [{ id: 1, title: 'Sci-Fi' }],
+        tags: [],
+        writers: [{ name: 'Test Author' }]
+      });
+
+      await provider.updateSeriesMetadata({ id: 1, localizedName: 'New Title' });
+
+      expect(kavitaAPI.updateSeries).toHaveBeenCalledWith({ id: 1, localizedName: 'New Title' });
+      expect(kavitaAPI.updateSeriesMetadata).not.toHaveBeenCalled();
+    });
+
+    it('should not call update endpoints when nothing changed', async () => {
+      (kavitaAPI.getSeriesDetail as jest.Mock).mockResolvedValue({
+        id: 1,
+        name: 'Same Title',
+        localizedName: 'Same Title',
+        libraryId: 1,
+        volumes: []
+      });
+      (kavitaAPI.getSeriesMetadata as jest.Mock).mockResolvedValue({
+        summary: 'Same Summary',
+        genres: [{ id: 1, title: 'Sci-Fi' }],
+        tags: [],
+        writers: [{ name: 'Same Author' }]
+      });
+
+      await provider.updateSeriesMetadata({ id: 1 });
+
+      expect(kavitaAPI.updateSeries).not.toHaveBeenCalled();
+      expect(kavitaAPI.updateSeriesMetadata).not.toHaveBeenCalled();
+    });
+
+    it('should update metadata when summary changes', async () => {
+      (kavitaAPI.getSeriesDetail as jest.Mock).mockResolvedValue({
+        id: 1,
+        name: 'Title',
+        localizedName: 'Title',
+        libraryId: 1,
+        volumes: []
+      });
+      (kavitaAPI.getSeriesMetadata as jest.Mock).mockResolvedValue({
+        summary: 'Old Summary',
+        genres: [{ id: 1, title: 'Sci-Fi' }],
+        tags: [],
+        writers: [{ name: 'Author' }]
+      });
+
+      await provider.updateSeriesMetadata({ id: 1, summary: 'New Summary' });
+
+      expect(kavitaAPI.updateSeries).not.toHaveBeenCalled();
+      expect(kavitaAPI.updateSeriesMetadata).toHaveBeenCalledWith(
+        expect.objectContaining({ summary: 'New Summary' })
+      );
+    });
   });
 
   describe('AudiobookshelfProvider', () => {

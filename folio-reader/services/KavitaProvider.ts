@@ -115,8 +115,8 @@ export class KavitaProvider implements LibraryProvider {
   }
 
   async updateSeriesMetadata(metadata: Partial<LibrarySeriesDetail>): Promise<void> {
-    // We need to fetch the existing metadata first to merge, 
-    // because Kavita's update endpoint expects a full SeriesMetadata object
+    // We need to fetch the existing metadata first to merge,
+    // because Kavita's update endpoint expects a full SeriesMetadata object.
     if (!metadata.id) return;
     const seriesId = Number(metadata.id);
     const [existing, seriesDetail] = await Promise.all([
@@ -125,25 +125,41 @@ export class KavitaProvider implements LibraryProvider {
     ]);
     if (!existing || !seriesDetail) return;
 
-    // 1. Update series name if changed
-    if (metadata.name && metadata.name !== seriesDetail.name) {
-      await kavitaAPI.updateSeries({ id: seriesId, name: metadata.name, localizedName: metadata.localizedName || metadata.name });
+    // 1. Update the user-editable display title (localizedName) if changed.
+    //    Do not touch `name`, which is scanner-controlled and read-only in Kavita.
+    const newLocalizedName = metadata.localizedName ?? metadata.name;
+    const titleChanged = newLocalizedName !== undefined && newLocalizedName !== seriesDetail.localizedName;
+    if (titleChanged) {
+      await kavitaAPI.updateSeries({ id: seriesId, localizedName: newLocalizedName });
     }
 
-    // 2. Update metadata (summary, genres, tags, writers)
-    const updated = {
-      ...existing,
-      summary: metadata.summary ?? existing.summary,
-      // Map genres/tags if they were provided
-      genres: metadata.genres ? metadata.genres.map(g => ({ id: Number(g.id), title: g.title })) : existing.genres,
-      tags: metadata.tags ? metadata.tags.map(t => ({ id: Number(t.id), title: t.title })) : existing.tags,
-      // Update writers (author) if provided
-      writers: metadata.authorName !== undefined
-        ? metadata.authorName.split(',').map(name => ({ id: 0, name: name.trim() })).filter(w => w.name)
-        : existing.writers,
-    };
+    // 2. Build the metadata update only for fields that were actually supplied.
+    const newSummary = metadata.summary !== undefined ? metadata.summary : existing.summary;
+    const newGenres = metadata.genres !== undefined
+      ? metadata.genres.map(g => ({ id: Number(g.id), title: g.title }))
+      : existing.genres;
+    const newTags = metadata.tags !== undefined
+      ? metadata.tags.map(t => ({ id: Number(t.id), title: t.title }))
+      : existing.tags;
+    const newWriters = metadata.authorName !== undefined
+      ? metadata.authorName.split(',').map(name => ({ id: 0, name: name.trim() })).filter(w => w.name)
+      : existing.writers;
 
-    await kavitaAPI.updateSeriesMetadata(updated);
+    const summaryChanged = newSummary !== existing.summary;
+    const genresChanged = JSON.stringify(newGenres) !== JSON.stringify(existing.genres);
+    const tagsChanged = JSON.stringify(newTags) !== JSON.stringify(existing.tags);
+    const writersChanged = JSON.stringify(newWriters) !== JSON.stringify(existing.writers);
+
+    if (summaryChanged || genresChanged || tagsChanged || writersChanged) {
+      const updated = {
+        ...existing,
+        summary: newSummary,
+        genres: newGenres,
+        tags: newTags,
+        writers: newWriters,
+      };
+      await kavitaAPI.updateSeriesMetadata(updated);
+    }
   }
 
   async getSeriesCovers(id: string | number): Promise<LibraryCover[]> {

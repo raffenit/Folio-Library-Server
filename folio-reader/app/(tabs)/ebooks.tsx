@@ -636,14 +636,16 @@ export default function EbooksScreen() {
     loadPersistentCache();
   }, []);
 
-  // Helper to filter items in parallel batches (much faster than sequential)
+  // Helper to filter items in parallel batches (much faster than sequential).
+  // If a fetcher throws, keep the item rather than hiding it — a genre/tag that
+  // exists on items should never disappear just because a count query failed.
   const filterWithSeries = async <T extends { id: number }>(
     items: T[],
     fetcher: (id: number) => Promise<{ length: number }>
   ): Promise<T[]> => {
     const batchSize = 8; // Check 8 items in parallel
     const results: (T | null)[] = [];
-    
+
     for (let i = 0; i < items.length; i += batchSize) {
       const batch = items.slice(i, i + batchSize);
       const batchResults = await Promise.all(
@@ -652,13 +654,13 @@ export default function EbooksScreen() {
             const series = await fetcher(item.id);
             return series.length > 0 ? item : null;
           } catch {
-            return null;
+            return item;
           }
         })
       );
       results.push(...batchResults);
     }
-    
+
     return results.filter((item): item is T => item !== null);
   };
 
@@ -674,27 +676,24 @@ export default function EbooksScreen() {
       return;
     }
     
-    // Fire each request independently so each section renders as soon as its own data arrives
-    // Filter genres and tags in parallel batches to remove empty ones (fast but accurate)
-    // Pass selectedLibraryId to only show options available in the current library
     // Fire each request independently so each section renders as soon as its own data arrives.
+    // Genres and tags come straight from Kavita for the selected library; collections are
+    // still filtered to those that have series in the selected library.
     // The three groups are independent — fetch them concurrently instead of
     // serializing three full filterWithSeries fan-outs on every reload.
     const [fetchedGenres, fetchedTags, fetchedCollections] = await Promise.all([
       (async (): Promise<Genre[]> => {
         try {
           const allGenres = await kavitaAPI.getGenres(selectedLibraryId ?? undefined);
-          const genresWithSeries = await filterWithSeries(allGenres, (id) => kavitaAPI.getSeriesByGenre(id, 0, 1));
-          setGenres(genresWithSeries);
-          return genresWithSeries;
+          setGenres(allGenres);
+          return allGenres;
         } catch { return []; }
       })(),
       (async (): Promise<Tag[]> => {
         try {
           const allTags = await kavitaAPI.getTags(selectedLibraryId ?? undefined);
-          const tagsWithSeries = await filterWithSeries(allTags, (id) => kavitaAPI.getSeriesByTag(id, 0, 1));
-          setTags(tagsWithSeries);
-          return tagsWithSeries;
+          setTags(allTags);
+          return allTags;
         } catch { return []; }
       })(),
       (async (): Promise<Collection[]> => {
@@ -1342,7 +1341,9 @@ export default function EbooksScreen() {
           } else {
             setTags(prev => [...prev, { id: tempId, title: name } as Tag]);
           }
-          fetchMetadata(); 
+          // Force a fresh metadata fetch so the temp id is replaced with the
+          // server-assigned id and the new genre/tag appears reliably.
+          fetchMetadata(true); 
           fetchSeries(0, true); 
         }}
       />
