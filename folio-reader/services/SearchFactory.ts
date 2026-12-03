@@ -3,7 +3,8 @@ import { openLibrarySearchProvider } from './OpenLibrarySearchProvider';
 import { googleBooksSearchProvider } from './GoogleBooksSearchProvider';
 import { audibleSearchProvider } from './AudibleSearchProvider';
 import { LibraryFactory } from './LibraryFactory';
-import { LibraryItem, LibraryProvider } from './LibraryProvider';
+import { LibraryItem } from './LibraryProvider';
+import { kavitaAPI } from './kavitaAPI';
 
 export const SearchFactory = {
   getProvider(id: 'google' | 'openlibrary' | 'audible'): SearchProvider {
@@ -27,47 +28,40 @@ export const SearchFactory = {
     return [audibleSearchProvider, googleBooksSearchProvider];
   },
 
-  async globallySearch(query: string): Promise<LibraryItem[]> {
-    const providers: LibraryProvider[] = [
-      LibraryFactory.getProvider('kavita'),
-      LibraryFactory.getProvider('abs')
-    ];
+  /**
+   * Global library search across both backends, server-side.
+   * Kavita results keep the raw Series shape (localizedName etc.) with
+   * provider:'kavita'; ABS results are mapped LibraryItems with provider:'abs'.
+   * A title owned in both formats intentionally appears twice — that is the
+   * point of a global search.
+   */
+  async globallySearch(query: string): Promise<any[]> {
+    const q = query.trim();
+    if (!q) return [];
 
-    const searchLower = query.toLowerCase().trim();
-
-    const results = await Promise.all(
-      providers.map(async (p) => {
+    const [kavitaResults, absResults] = await Promise.all([
+      (async (): Promise<any[]> => {
         try {
-          if (await p.isAuthenticated()) {
-            // Get all library items and filter locally for better UX
-            // This allows searching across titles, authors, AND genres
-            const libraries = await p.getLibraries();
-            const allItems: LibraryItem[] = [];
-
-            for (const library of libraries) {
-              const items = await p.getLibraryItems({ libraryId: String(library.id) });
-              allItems.push(...items);
-            }
-
-            // Filter items by matching title, author, or genres
-            return allItems.filter(item => {
-              const titleMatch = item.title?.toLowerCase().includes(searchLower);
-              const authorMatch = item.author?.toLowerCase().includes(searchLower);
-              const genreMatch = item.genres?.some(g =>
-                g.title?.toLowerCase().includes(searchLower)
-              );
-
-              return titleMatch || authorMatch || genreMatch;
-            });
-          }
-          return [];
+          if (!kavitaAPI.hasCredentials()) return [];
+          const series = await kavitaAPI.searchSeries(q, 0, 50);
+          return (series ?? []).map(s => ({ ...s, provider: 'kavita' as const }));
         } catch (e) {
-          console.error(`Search failed for provider`, e);
+          console.error('[GlobalSearch] Kavita search failed', e);
           return [];
         }
-      })
-    );
+      })(),
+      (async (): Promise<LibraryItem[]> => {
+        try {
+          const provider = LibraryFactory.getProvider('abs');
+          if (!provider || !(await provider.isAuthenticated())) return [];
+          return await (provider as any).searchLibraryItems(q);
+        } catch (e) {
+          console.error('[GlobalSearch] ABS search failed', e);
+          return [];
+        }
+      })(),
+    ]);
 
-    return results.flat();
+    return [...kavitaResults, ...absResults];
   }
 };

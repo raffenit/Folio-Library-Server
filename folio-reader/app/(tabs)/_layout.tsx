@@ -7,7 +7,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import { useSharedValue } from 'react-native-reanimated';
 
 // Visible tabs in order for swipe navigation
-const VISIBLE_TABS = ['index', 'audiobooks', 'search', 'profile', 'settings'];
+const VISIBLE_TABS = ['home', 'index', 'audiobooks', 'profile', 'settings'];
 
 // Gradient tab icon component with rainbow effect for active state
 function GradientTabIcon({ name, size, color, focused }: { name: any; size: number; color: string; focused: boolean }) {
@@ -42,6 +42,8 @@ function GradientTabIcon({ name, size, color, focused }: { name: any; size: numb
 // SVG path data for Ionicons (matching actual Ionicons shapes)
 function getIconPaths(name: string): string[] {
   const paths: Record<string, string[]> = {
+    // House icon
+    'home': ['M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z'],
     // Open book icon - symmetrical spread
     'book': ['M3 6c0-.83.67-1.5 1.5-1.5L12 7l7.5-2.5c.83 0 1.5.67 1.5 1.5v12c0 .83-.67 1.5-1.5 1.5L12 21l-7.5-2c-.83-.33-1.5-1-1.5-1.5V6zm2 0v10l6.5 1.5V8L5 6zm12 0v10l-6.5 1.5V8L19 6z'],
     'headset': ['M12 1a9 9 0 0 0-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2c0-3.87 3.13-7 7-7s7 3.13 7 7v2h-4v8h3c1.66 0 3-1.34 3-3v-7a9 9 0 0 0-9-9z'],
@@ -175,6 +177,15 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen
+        name="home"
+        options={{
+          title: 'Home',
+          tabBarIcon: ({ color, size, focused }) => (
+            <GradientTabIcon name="home" size={size} color={color} focused={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="index"
         options={{
           title: 'EBooks',
@@ -189,15 +200,6 @@ export default function TabsLayout() {
           title: 'Audiobooks',
           tabBarIcon: ({ color, size, focused }) => (
             <GradientTabIcon name="headset" size={size} color={color} focused={focused} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="search"
-        options={{
-          title: 'Search',
-          tabBarIcon: ({ color, size, focused }) => (
-            <GradientTabIcon name="search" size={size} color={color} focused={focused} />
           ),
         }}
       />

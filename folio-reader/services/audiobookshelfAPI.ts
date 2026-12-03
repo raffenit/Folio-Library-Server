@@ -481,6 +481,33 @@ class AudiobookshelfAPI {
     return out;
   }
 
+  /**
+   * Items with active progress across all libraries, for "Continue Listening".
+   * Progress fields only populate when a user JWT is configured
+   * (include=progress); with a bare API key this returns [].
+   */
+  async getInProgressItems(maxItems = 10, pageLimit = 200): Promise<ABSLibraryItem[]> {
+    if (!this.hasCredentials()) return [];
+    try {
+      const libraries = await this.getLibraries();
+      const all: ABSLibraryItem[] = [];
+      for (const lib of libraries) {
+        const { items } = await this.getLibraryItems(lib.id, 0, pageLimit);
+        all.push(...items);
+      }
+      const progressOf = (i: ABSLibraryItem) =>
+        i.userMediaProgress?.progress ?? i.mediaProgress?.progress ?? 0;
+      const finishedOf = (i: ABSLibraryItem) =>
+        i.userMediaProgress?.isFinished ?? i.mediaProgress?.isFinished ?? false;
+      return all
+        .filter(i => !finishedOf(i) && progressOf(i) > 0 && progressOf(i) < 1)
+        .sort((a, b) => progressOf(b) - progressOf(a))
+        .slice(0, maxItems);
+    } catch {
+      return [];
+    }
+  }
+
   async searchByTitle(title: string): Promise<ABSLibraryItem | null> {
     if (!this.hasCredentials()) return null;
     try {
