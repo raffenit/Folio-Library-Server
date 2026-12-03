@@ -31,249 +31,12 @@ import SearchBar from '../../components/SearchBar';
 import { Typography, Spacing, Radius } from '../../constants/theme';
 import { storage } from '../../services/storage';
 import { STORAGE_KEYS } from '../../constants/config';
-import { FilterDropdowns, FilterKind } from '../../components/FilterDropdowns';
+import { FilterDropdown, FilterPill, FilterKind } from '../../components/FilterDropdowns';
+import { FilterRowNoLabel } from '../../components/FilterComponents';
 import { Ionicons } from '@expo/vector-icons';
 import { PWAInstallBanner } from '../../components/PWAInstallBanner';
 import TabHeader from '../../components/TabHeader';
 import { ContinueSection, ContinueItem } from '../../components/ContinueSection';
-
-// ── Filter row without label (for tabbed interface) ───────────────────────────
-
-function FilterRowNoLabel<T extends { id: number; title?: string; label?: string; name?: string }>({
-  items,
-  selectedId,
-  onSelect,
-  onChipContextMenu,
-  onCreateChip,
-}: {
-  items: T[];
-  selectedId: number | null;
-  onSelect: (id: number | null) => void;
-  onChipContextMenu?: (item: T, x: number, y: number) => void;
-  onCreateChip?: () => void;
-}) {
-  const { colors } = useTheme();
-
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.base, paddingVertical: Spacing.sm, gap: Spacing.xs }}
-    >
-      <GradientChip
-        label="All"
-        active={selectedId === null}
-        colors={colors}
-        onPress={() => onSelect(null)}
-      />
-      {items.map(item => {
-        const name = (item as any).title ?? (item as any).label ?? (item as any).name ?? '';
-        const active = selectedId === item.id;
-        return (
-          <GradientChip
-            key={item.id}
-            label={name}
-            active={active}
-            colors={colors}
-            onPress={() => onSelect(item.id)}
-            onContextMenu={onChipContextMenu ? (x, y) => onChipContextMenu(item, x, y) : undefined}
-          />
-        );
-      })}
-      {onCreateChip && (
-        <GradientChip
-          label="+"
-          active={false}
-          colors={colors}
-          onPress={onCreateChip}
-        />
-      )}
-    </ScrollView>
-  );
-}
-
-// ── Filter row ────────────────────────────────────────────────────────────────
-
-function FilterRow<T extends { id: number; title?: string; label?: string; name?: string }>({
-  label,
-  items,
-  selectedId,
-  onSelect,
-  onChipContextMenu,
-  onCreateChip,
-}: {
-  label: string;
-  items: T[];
-  selectedId: number | null;
-  onSelect: (id: number | null) => void;
-  onChipContextMenu?: (item: T, x: number, y: number) => void;
-  onCreateChip?: () => void;
-}) {
-  const { colors } = useTheme();
-  const filterRowRef = React.useRef<View>(null);
-  const [dividerWidth, setDividerWidth] = React.useState(0);
-
-  React.useEffect(() => {
-    if (Platform.OS === 'web' && filterRowRef.current) {
-      const el = filterRowRef.current as any as HTMLElement;
-      setDividerWidth(el.getBoundingClientRect().width);
-    }
-  }, []);
-
-  return (
-    <View ref={filterRowRef} style={{ position: 'relative' }}>
-      {/* Gradient divider line */}
-      {Platform.OS === 'web' && (
-        <div style={{
-          position: 'absolute',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: 1,
-          background: `radial-gradient(ellipse at center, ${colors.accent}50 0%, ${colors.secondary}55 25%, #8B6DB8 50%, #A85A95 75%, ${colors.secondary}65 100%)`,
-        }} />
-      )}
-      {Platform.OS !== 'web' && <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 1, backgroundColor: colors.border }} />}
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        {/* Fixed label - doesn't scroll */}
-        {Platform.OS === 'web' ? (
-          <span style={{
-            fontSize: Typography.xs,
-            fontWeight: Typography.bold,
-            textTransform: 'uppercase',
-            letterSpacing: 0.8,
-            marginLeft: Spacing.base,
-            marginRight: Spacing.xs,
-            minWidth: 48,
-            background: `radial-gradient(circle at 30% 30%, ${colors.accent} 0%, ${colors.secondary} 40%, #8B6DB8 70%, #A85A95 100%)`,
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
-          }}>{label}</span>
-        ) : (
-          <Text style={{ fontSize: Typography.xs, fontWeight: Typography.bold, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.8, marginLeft: Spacing.base, marginRight: Spacing.xs, minWidth: 48 }}>
-            {label}
-          </Text>
-        )}
-        {/* Scrollable chips */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', paddingRight: Spacing.base, paddingVertical: Spacing.md, gap: Spacing.xs }}
-        >
-          <GradientChip
-            label="All"
-            active={selectedId === null}
-            colors={colors}
-            onPress={() => onSelect(null)}
-          />
-          {items.map(item => {
-            const name = (item as any).title ?? (item as any).label ?? (item as any).name ?? '';
-            const active = selectedId === item.id;
-            return (
-              <GradientChip
-                key={item.id}
-                label={name}
-                active={active}
-                colors={colors}
-                onPress={() => onSelect(active ? null : item.id)}
-                onContextMenu={onChipContextMenu ? (x, y) => onChipContextMenu(item, x, y) : undefined}
-              />
-            );
-          })}
-          {onCreateChip && (
-            <TouchableOpacity
-              style={{ width: 28, height: 28, borderRadius: Radius.full, borderWidth: 1.5, borderColor: colors.accent, borderStyle: 'dashed' as any, justifyContent: 'center', alignItems: 'center', backgroundColor: `${colors.accent}15` }}
-              onPress={onCreateChip}
-              activeOpacity={0.75}
-            >
-              <Ionicons name="add" size={16} color={colors.accent} />
-            </TouchableOpacity>
-          )}
-        </ScrollView>
-      </View>
-    </View>
-  );
-}
-
-function GradientChip({ label, active, colors, onPress, onContextMenu }: {
-  label: string; active: boolean; colors: any;
-  onPress: () => void; onContextMenu?: (x: number, y: number) => void;
-}) {
-  const wrapperRef = React.useRef<HTMLDivElement | null>(null);
-  React.useEffect(() => {
-    if (Platform.OS !== 'web' || !onContextMenu) return;
-    const el = wrapperRef.current;
-    if (!el) return;
-    const handler = (e: MouseEvent) => { e.preventDefault(); onContextMenu(e.clientX, e.clientY); };
-    el.addEventListener('contextmenu', handler);
-    return () => el.removeEventListener('contextmenu', handler);
-  }, [onContextMenu]);
-
-  // Fixed gradient angle for consistent chip styling
-  const gradientAngle = 135; // Fixed diagonal angle
-
-  // Use simplified gradient for border - accent to secondary (more opaque, less aggressive)
-  const gradientBorder = getButtonGradient(colors, gradientAngle);
-  const textGradient = getButtonGradient(colors, gradientAngle);
-
-  if (Platform.OS === 'web') {
-    return (
-      <div
-        ref={wrapperRef}
-        style={{
-          display: 'inline-block',
-          borderRadius: Radius.full,
-          padding: 1, // Space for gradient border
-          background: gradientBorder,
-          cursor: 'default',
-          userSelect: 'none',
-        }}
-      >
-        <TouchableOpacity
-          onPress={onPress}
-          onLongPress={onContextMenu ? (e: GestureResponderEvent) => onContextMenu(e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined}
-          delayLongPress={400}
-          activeOpacity={1}
-        >
-          <View style={{
-            borderRadius: Radius.full,
-            paddingHorizontal: Spacing.md,
-            paddingVertical: 5,
-            backgroundColor: active ? 'transparent' : 'rgba(10, 12, 25, 0.85)',
-            background: active ? textGradient : undefined,
-          } as any}>
-            <span style={{
-              fontSize: Typography.sm,
-              fontWeight: active ? Typography.semibold : Typography.medium,
-              color: active ? '#1a1a2e' : 'transparent',
-              background: active ? 'none' : textGradient,
-              WebkitBackgroundClip: active ? 'border-box' : 'text',
-              WebkitTextFillColor: active ? '#1a1a2e' : 'transparent',
-              backgroundClip: active ? 'border-box' : 'text',
-              userSelect: 'none',
-              WebkitUserSelect: 'none',
-            }}>{label}</span>
-          </View>
-        </TouchableOpacity>
-      </div>
-    );
-  }
-
-  // Fallback for native
-  return (
-    <TouchableOpacity
-      style={[
-        { backgroundColor: 'rgba(10, 12, 25, 0.85)', borderRadius: Radius.full, paddingHorizontal: Spacing.md, paddingVertical: 5, borderWidth: 1, borderColor: active ? '#F5E6D3' : colors.border },
-        active && { backgroundColor: 'rgba(245, 230, 211, 0.95)', borderColor: '#F5E6D3' },
-      ]}
-      onPress={onPress}
-      onLongPress={onContextMenu ? (e: GestureResponderEvent) => onContextMenu(e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined}
-      delayLongPress={400}
-      activeOpacity={1}
-    >
-      <Text style={[
-        { fontSize: Typography.sm, color: active ? '#1a1a2e' : colors.textSecondary, fontWeight: active ? Typography.semibold : Typography.medium },
-      ]}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
 
 // ── Create Genre/Tag modal ────────────────────────────────────────────────────
 
@@ -421,56 +184,6 @@ function CreateChipModal({ visible, type, allSeries, onClose, onCreated }: {
         </View>
       </KeyboardAvoidingView>
     </Modal>
-  );
-}
-
-// ── Compact Filter Row Component (condensed for 2-column layout) ──
-function CompactFilterRow({ label, items, selectedId, onSelect }: {
-  label: string;
-  items: { id: string | number; title: string }[];
-  selectedId: string | number | null;
-  onSelect: (id: string | number | null) => void;
-}) {
-  const { colors } = useTheme();
-  
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <Text style={{ fontSize: 9, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, minWidth: 40 }}>{label}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 2 }}>
-        <TouchableOpacity
-          onPress={() => onSelect(null)}
-          style={{
-            paddingHorizontal: 6,
-            paddingVertical: 2,
-            borderRadius: Radius.sm,
-            backgroundColor: selectedId === null ? colors.accent : colors.surface,
-            borderWidth: 1,
-            borderColor: selectedId === null ? colors.accent : colors.border,
-          }}
-        >
-          <Text style={{ fontSize: 9, color: selectedId === null ? colors.textOnAccent : colors.textPrimary }}>All</Text>
-        </TouchableOpacity>
-        {items.slice(0, 5).map(item => (
-          <TouchableOpacity
-            key={item.id}
-            onPress={() => onSelect(item.id)}
-            style={{
-              paddingHorizontal: 6,
-              paddingVertical: 2,
-              borderRadius: Radius.sm,
-              backgroundColor: selectedId === item.id ? colors.accent : colors.surface,
-              borderWidth: 1,
-              borderColor: selectedId === item.id ? colors.accent : colors.border,
-            }}
-          >
-            <Text style={{ fontSize: 9, color: selectedId === item.id ? colors.textOnAccent : colors.textPrimary }} numberOfLines={1}>{item.title}</Text>
-          </TouchableOpacity>
-        ))}
-        {items.length > 5 && (
-          <Text style={{ fontSize: 9, color: colors.textMuted, paddingHorizontal: 2 }}>+{items.length - 5}</Text>
-        )}
-      </ScrollView>
-    </View>
   );
 }
 
@@ -888,6 +601,9 @@ export default function EbooksScreen() {
     FILTER_SETTERS[kind]([]);
   }
 
+  // Edit mode for the genre/tag chip rows (× badges → context menu)
+  const [chipEditing, setChipEditing] = useState(false);
+
   useEffect(() => {
     // Wait for async auth initialization before checking credentials
     if (authLoading) return;
@@ -1128,33 +844,97 @@ export default function EbooksScreen() {
         placeholder="Search series…"
       />
 
-      <FilterDropdowns
-        libraries={libraries}
-        genres={genres}
-        authors={authors}
-        tags={tags}
-        collections={collections}
-        selectedLibraryIds={selectedLibraryIds}
-        selectedCollectionIds={selectedCollectionIds}
-        selectedGenreIds={selectedGenreIds}
-        selectedTagIds={selectedTagIds}
-        selectedAuthorIds={selectedAuthorIds}
-        onToggle={toggleFilterId}
-        onClearKind={clearFilterKind}
-        onClearAll={() => {
-          setSelectedLibraryIds([]);
-          setSelectedGenreIds([]);
-          setSelectedAuthorIds([]);
-          setSelectedTagIds([]);
-          setSelectedCollectionIds([]);
-          setSearchInput('');
-          setSearchQuery('');
-        }}
-        onItemContextMenu={(item, type, x, y) => openChipMenu({ id: Number(item.id), title: item.title }, type, x, y)}
-        onCreateItem={(type) => setCreateChipModal({ visible: true, type })}
-        isSelectionMode={isSelectionMode}
-        onToggleSelection={() => isSelectionMode ? exitSelectionMode() : setIsSelectionMode(true)}
-      />
+      {/* Filter bar: dropdowns for library/collection/author, chip rows for genre/tag */}
+      <View style={{
+        marginBottom: Spacing.sm,
+        backgroundColor: Platform.OS === 'web' ? `${colors.background}90` : colors.surface,
+        paddingVertical: Spacing.xs,
+        ...(Platform.OS === 'web' && {
+          backdropFilter: 'blur(12px)',
+          WebkitBackdropFilter: 'blur(12px)',
+          border: `1px solid ${colors.border}40`,
+          borderRadius: Radius.md,
+          boxShadow: '0 4px 30px rgba(0, 0, 0, 0.2)',
+        } as any),
+      }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.sm, gap: Spacing.xs }}
+        >
+          <FilterDropdown
+            kind="library"
+            items={libraries}
+            selectedIds={selectedLibraryIds}
+            onToggle={(id) => toggleFilterId('library', id)}
+            onClear={() => clearFilterKind('library')}
+          />
+          <FilterDropdown
+            kind="collection"
+            items={collections}
+            selectedIds={selectedCollectionIds}
+            onToggle={(id) => toggleFilterId('collection', id)}
+            onClear={() => clearFilterKind('collection')}
+          />
+          <FilterDropdown
+            kind="author"
+            items={authors}
+            selectedIds={selectedAuthorIds}
+            onToggle={(id) => toggleFilterId('author', id)}
+            onClear={() => clearFilterKind('author')}
+          />
+          <FilterPill
+            label={chipEditing ? 'Done' : 'Edit'}
+            icon={chipEditing ? 'checkmark-done-outline' : 'create-outline'}
+            active={chipEditing}
+            onPress={() => setChipEditing(e => !e)}
+          />
+          {hasActiveFilter && (
+            <FilterPill label="Reset" icon="arrow-undo-outline" onPress={() => {
+              setSelectedLibraryIds([]);
+              setSelectedGenreIds([]);
+              setSelectedAuthorIds([]);
+              setSelectedTagIds([]);
+              setSelectedCollectionIds([]);
+              setSearchInput('');
+              setSearchQuery('');
+            }} />
+          )}
+          {isSelectionMode && (
+            <FilterPill
+              label="Done"
+              icon="close-outline"
+              active
+              onPress={exitSelectionMode}
+            />
+          )}
+          {!isSelectionMode && (
+            <FilterPill
+              label="Select"
+              icon="checkmark-circle-outline"
+              onPress={() => setIsSelectionMode(true)}
+            />
+          )}
+        </ScrollView>
+        <FilterRowNoLabel
+          label="Genre"
+          items={genres}
+          selectedIds={selectedGenreIds}
+          onSelect={(id) => id === null ? clearFilterKind('genre') : toggleFilterId('genre', id)}
+          onContextMenu={(item, x, y) => openChipMenu({ id: Number(item.id), title: item.title }, 'genre', x, y)}
+          extraChip={{ label: '+', onPress: () => setCreateChipModal({ visible: true, type: 'genre' }) }}
+          editing={chipEditing}
+        />
+        <FilterRowNoLabel
+          label="Tag"
+          items={tags}
+          selectedIds={selectedTagIds}
+          onSelect={(id) => id === null ? clearFilterKind('tag') : toggleFilterId('tag', id)}
+          onContextMenu={(item, x, y) => openChipMenu({ id: Number(item.id), title: item.title }, 'tag', x, y)}
+          extraChip={{ label: '+', onPress: () => setCreateChipModal({ visible: true, type: 'tag' }) }}
+          editing={chipEditing}
+        />
+      </View>
       
       {/* Continue Reading Section - outside scroll area */}
       {showContinueReading && (

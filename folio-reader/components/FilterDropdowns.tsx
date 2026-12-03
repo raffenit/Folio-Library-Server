@@ -22,37 +22,11 @@ interface NamedItem {
   label?: string;
 }
 
-export interface FilterDropdownsProps<T extends NamedItem> {
-  libraries: T[];
-  genres: T[];
-  authors: T[];
-  tags: T[];
-  collections: T[];
-  selectedLibraryIds: (string | number)[];
-  selectedCollectionIds: (string | number)[];
-  selectedGenreIds: (string | number)[];
-  selectedTagIds: (string | number)[];
-  selectedAuthorIds: (string | number)[];
-  /** Called when an item is tapped. Parent decides toggle vs replace semantics. */
-  onToggle: (kind: FilterKind, id: string | number) => void;
-  onClearKind: (kind: FilterKind) => void;
-  onClearAll?: () => void;
-  /** Kinds that behave as single-select (tap replaces, tap-selected clears). */
-  singleSelectKinds?: Partial<Record<FilterKind, boolean>>;
-  hideLibrary?: boolean;
-  isSelectionMode?: boolean;
-  onToggleSelection?: () => void;
-  /** Right-click (web) / long-press (native) on genre/tag/author rows. */
-  onItemContextMenu?: (item: T, kind: 'genre' | 'tag' | 'author', x: number, y: number) => void;
-  /** Show a "+ New …" row at the bottom of genre/tag dropdowns. */
-  onCreateItem?: (kind: 'genre' | 'tag') => void;
-}
-
-const KIND_META: Record<FilterKind, { label: string; icon: keyof typeof Ionicons.glyphMap; createKind?: 'genre' | 'tag' }> = {
+const KIND_META: Record<FilterKind, { label: string; icon: keyof typeof Ionicons.glyphMap }> = {
   library: { label: 'Library', icon: 'library-outline' },
   collection: { label: 'Collection', icon: 'albums-outline' },
-  genre: { label: 'Genre', icon: 'pricetags-outline', createKind: 'genre' },
-  tag: { label: 'Tag', icon: 'pricetag-outline', createKind: 'tag' },
+  genre: { label: 'Genre', icon: 'pricetags-outline' },
+  tag: { label: 'Tag', icon: 'pricetag-outline' },
   author: { label: 'Author', icon: 'person-outline' },
 };
 
@@ -60,25 +34,30 @@ function itemName(item: NamedItem): string {
   return item.title ?? item.name ?? item.label ?? String(item.id);
 }
 
-interface DropdownProps<T extends NamedItem> {
+interface FilterDropdownProps<T extends NamedItem> {
   kind: FilterKind;
   items: T[];
   selectedIds: (string | number)[];
   onToggle: (id: string | number) => void;
   onClear: () => void;
+  /** Radio semantics: tapping the selected item clears; otherwise replaces. */
+  single?: boolean;
+  /** Right-click (web) / long-press (native) on rows. */
   onItemContextMenu?: (item: T, x: number, y: number) => void;
+  /** Show a "+ New …" row at the bottom (genre/tag only). */
   onCreate?: () => void;
 }
 
-function FilterDropdown<T extends NamedItem>({
+export function FilterDropdown<T extends NamedItem>({
   kind,
   items,
   selectedIds,
   onToggle,
   onClear,
+  single = false,
   onItemContextMenu,
   onCreate,
-}: DropdownProps<T>) {
+}: FilterDropdownProps<T>) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -94,6 +73,16 @@ function FilterDropdown<T extends NamedItem>({
   const close = () => {
     setOpen(false);
     setQuery('');
+  };
+
+  const handlePress = (id: string | number) => {
+    if (single) {
+      const already = selectedIds.some(s => String(s) === String(id));
+      if (already) onClear();
+      else onToggle(id);
+    } else {
+      onToggle(id);
+    }
   };
 
   return (
@@ -186,7 +175,7 @@ function FilterDropdown<T extends NamedItem>({
                   return (
                     <TouchableOpacity
                       key={String(item.id)}
-                      onPress={() => onToggle(item.id)}
+                      onPress={() => handlePress(item.id)}
                       onLongPress={onItemContextMenu ? (e: GestureResponderEvent) =>
                         onItemContextMenu(item, e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined}
                       style={{
@@ -237,127 +226,7 @@ function FilterDropdown<T extends NamedItem>({
   );
 }
 
-export function FilterDropdowns<T extends NamedItem>({
-  libraries,
-  genres,
-  authors,
-  tags,
-  collections,
-  selectedLibraryIds,
-  selectedCollectionIds,
-  selectedGenreIds,
-  selectedTagIds,
-  selectedAuthorIds,
-  onToggle,
-  onClearKind,
-  onClearAll,
-  singleSelectKinds,
-  hideLibrary = false,
-  isSelectionMode = false,
-  onToggleSelection,
-  onItemContextMenu,
-  onCreateItem,
-}: FilterDropdownsProps<T>) {
-  const { colors } = useTheme();
-
-  const cfg = (kind: FilterKind) => ({
-    selectedIds: {
-      library: selectedLibraryIds,
-      collection: selectedCollectionIds,
-      genre: selectedGenreIds,
-      tag: selectedTagIds,
-      author: selectedAuthorIds,
-    }[kind],
-    items: {
-      library: libraries,
-      collection: collections,
-      genre: genres,
-      tag: tags,
-      author: authors,
-    }[kind] as T[],
-    single: !!singleSelectKinds?.[kind],
-  });
-
-  const renderDropdown = (kind: FilterKind) => {
-    const c = cfg(kind);
-    const ctxKind = kind === 'genre' || kind === 'tag' || kind === 'author' ? kind : undefined;
-    return (
-      <FilterDropdown<T>
-        key={kind}
-        kind={kind}
-        items={c.items}
-        selectedIds={c.selectedIds}
-        onClear={() => onClearKind(kind)}
-        onToggle={(id) => {
-          if (c.single) {
-            // Radio semantics: tapping the selected item clears; otherwise replace.
-            const sid = String(id);
-            const already = c.selectedIds.some(s => String(s) === sid);
-            if (already) {
-              onClearKind(kind);
-            } else {
-              onToggle(kind, id);
-            }
-          } else {
-            onToggle(kind, id);
-          }
-        }}
-        onItemContextMenu={ctxKind && onItemContextMenu
-          ? (item, x, y) => onItemContextMenu(item, ctxKind, x, y)
-          : undefined}
-        onCreate={onCreateItem && (kind === 'genre' || kind === 'tag') ? () => onCreateItem(kind) : undefined}
-      />
-    );
-  };
-
-  const totalSelected = selectedLibraryIds.length + selectedCollectionIds.length +
-    selectedGenreIds.length + selectedTagIds.length + selectedAuthorIds.length;
-
-  return (
-    <View style={{
-      marginBottom: Spacing.sm,
-      backgroundColor: Platform.OS === 'web' ? `${colors.background}90` : colors.surface,
-      paddingVertical: Spacing.xs,
-      ...(Platform.OS === 'web' && {
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
-        border: `1px solid ${colors.border}40`,
-        borderRadius: Radius.md,
-        boxShadow: '0 4px 30px rgba(0, 0, 0, 0.2)',
-      } as any),
-    }}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: Spacing.sm,
-          gap: Spacing.xs,
-        }}
-      >
-        {!hideLibrary && libraries.length > 0 && renderDropdown('library')}
-        {renderDropdown('collection')}
-        {renderDropdown('genre')}
-        {renderDropdown('tag')}
-        {renderDropdown('author')}
-        {onClearAll && totalSelected > 0 && (
-          <FilterPill icon="arrow-undo-outline" label="Reset" onPress={onClearAll} />
-        )}
-        {onToggleSelection && (
-          <FilterPill
-            icon={isSelectionMode ? 'close-outline' : 'checkmark-circle-outline'}
-            label={isSelectionMode ? 'Done' : 'Select'}
-            active={isSelectionMode}
-            onPress={onToggleSelection}
-          />
-        )}
-      </ScrollView>
-    </View>
-  );
-}
-
-function FilterPill({ label, icon, active = false, onPress }: {
+export function FilterPill({ label, icon, active = false, onPress }: {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   active?: boolean;

@@ -297,8 +297,13 @@ export function FilterTab({ label, active, onPress, isFirst, isLast, showTopBord
 
 // ─── Filter Row without Label ──
 interface FilterRowNoLabelProps<T> {
+  /** Optional row label rendered like FilterRow's (e.g. "Genre") */
+  label?: string;
   items: T[];
-  selectedId: string | number | null;
+  /** Single-select mode: the active id. Ignored when selectedIds is passed. */
+  selectedId?: string | number | null;
+  /** Multi-select mode: pass the full selection; selectedId is ignored. */
+  selectedIds?: (string | number)[];
   onSelect: (id: string | number | null) => void;
   onContextMenu?: (item: T, x: number, y: number) => void;
   getItemName?: (item: T) => string;
@@ -309,8 +314,10 @@ interface FilterRowNoLabelProps<T> {
 }
 
 export function FilterRowNoLabel<T extends { id: string | number }>({
+  label,
   items,
   selectedId,
+  selectedIds,
   onSelect,
   onContextMenu,
   getItemName,
@@ -325,24 +332,30 @@ export function FilterRowNoLabel<T extends { id: string | number }>({
     return (item as any).title ?? (item as any).label ?? (item as any).name ?? '';
   };
 
-  return (
+  const isSelected = (item: T): boolean =>
+    selectedIds
+      ? selectedIds.some(s => String(s) === String(item.id))
+      : selectedId === item.id;
+  const nothingSelected = selectedIds ? selectedIds.length === 0 : selectedId === null;
+
+  const chips = (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={{
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: Spacing.base,
+        paddingHorizontal: label ? 0 : Spacing.base,
         paddingVertical: Spacing.xs,
         gap: Spacing.xs,
       }}
     >
-      {!hideAllChip && <GradientChip label="All" active={selectedId === null} onPress={() => onSelect(null)} />}
+      {!hideAllChip && <GradientChip label="All" active={nothingSelected} onPress={() => onSelect(null)} />}
       {items.map((item) => (
         <GradientChip
           key={String(item.id)}
           label={getName(item)}
-          active={selectedId === item.id}
+          active={isSelected(item)}
           onPress={() => onSelect(item.id)}
           onContextMenu={onContextMenu ? (x, y) => onContextMenu(item, x, y) : undefined}
           showDeleteBadge={editing && !!onContextMenu}
@@ -351,6 +364,48 @@ export function FilterRowNoLabel<T extends { id: string | number }>({
       ))}
       {extraChip && <GradientChip label={extraChip.label} active={false} onPress={extraChip.onPress} />}
     </ScrollView>
+  );
+
+  if (!label) return chips;
+
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {Platform.OS === 'web' ? (
+        <span
+          style={{
+            fontSize: Typography.xs,
+            fontWeight: Typography.bold,
+            textTransform: 'uppercase',
+            letterSpacing: 0.8,
+            marginLeft: Spacing.base,
+            marginRight: Spacing.xs,
+            minWidth: 48,
+            background: `radial-gradient(circle at 30% 30%, ${colors.accent} 0%, ${colors.secondary} 40%, #8B6DB8 70%, #A85A95 100%)`,
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+            backgroundClip: 'text',
+          }}
+        >
+          {label}
+        </span>
+      ) : (
+        <Text
+          style={{
+            fontSize: Typography.xs,
+            fontWeight: Typography.bold,
+            color: colors.textMuted,
+            textTransform: 'uppercase',
+            letterSpacing: 0.8,
+            marginLeft: Spacing.base,
+            marginRight: Spacing.xs,
+            minWidth: 48,
+          }}
+        >
+          {label}
+        </Text>
+      )}
+      <View style={{ flex: 1 }}>{chips}</View>
+    </View>
   );
 }
 

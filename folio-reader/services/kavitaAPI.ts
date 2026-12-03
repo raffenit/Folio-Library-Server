@@ -1449,14 +1449,26 @@ class KavitaAPI {
     return all;
   }
 
-  /** Every series in every library, across all pages. */
+  /**
+   * Every series in every library. Uses the proven per-library endpoint
+   * (getSeriesForLibrary) rather than getAllSeries — the all-libraries
+   * endpoint shape is unreliable across Kavita versions and returned empty.
+   * Note: getSeriesForLibrary caps at 1000 series per library.
+   */
   private async fetchAllSeriesEverywhere(): Promise<Series[]> {
+    const libraries = await this.getLibraries();
+    const seen = new Set<number>();
     const all: Series[] = [];
-    const pageSize = 200;
-    for (let page = 0; ; page++) {
-      const batch = await this.getAllSeries(page, pageSize);
-      all.push(...batch);
-      if (batch.length < pageSize) break;
+    for (const lib of libraries) {
+      try {
+        const batch = await this.getSeriesForLibrary(lib.id, 0, 1000);
+        for (const s of batch) {
+          if (!seen.has(s.id)) {
+            seen.add(s.id);
+            all.push(s);
+          }
+        }
+      } catch { /* skip unreachable library */ }
     }
     return all;
   }
@@ -1486,6 +1498,21 @@ class KavitaAPI {
     } else {
       if (hasMeta) {
         candidates = await this.fetchAllSeriesV2(this.buildMetadataStatements(sel));
+      } else if (sel.libraryIds?.length) {
+        // Library scope without metadata: per-library fetch is the proven path.
+        const seen = new Set<number>();
+        candidates = [];
+        for (const libId of sel.libraryIds) {
+          try {
+            const batch = await this.getSeriesForLibrary(libId, 0, 1000);
+            for (const s of batch) {
+              if (!seen.has(s.id)) {
+                seen.add(s.id);
+                candidates.push(s);
+              }
+            }
+          } catch { /* skip unreachable library */ }
+        }
       } else {
         candidates = await this.fetchAllSeriesEverywhere();
       }

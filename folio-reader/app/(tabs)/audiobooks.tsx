@@ -17,7 +17,8 @@ import SeriesContextMenu from '../../components/SeriesContextMenu';
 import { useSeriesContextMenu } from '../../hooks/useSeriesContextMenu';
 import { ContinueSection, ContinueItem } from '../../components/ContinueSection';
 import { AudiobookCard } from '../../components/AudiobookCard';
-import { FilterDropdowns } from '../../components/FilterDropdowns';
+import { FilterDropdown, FilterPill } from '../../components/FilterDropdowns';
+import { FilterRowNoLabel } from '../../components/FilterComponents';
 import { useGridColumns } from '../../hooks/useGridColumns';
 import SearchBar from '../../components/SearchBar';
 import ABSBulkEditModal from '../../components/ABSBulkEditModal';
@@ -382,6 +383,29 @@ export default function AudiobooksScreen() {
     fetchItems(selectedLibraryId, page + 1, false);
   }
 
+  // Multi-select toggle helpers for the filter dropdowns/chip rows
+  const ABS_FILTER_SETTERS: Record<'collection' | 'genre' | 'tag' | 'author', React.Dispatch<React.SetStateAction<string[]>>> = {
+    collection: setSelectedCollectionIds,
+    genre: setSelectedGenreIds,
+    tag: setSelectedTagIds,
+    author: setSelectedAuthorIds,
+  };
+
+  function toggleAbsFilter(kind: 'collection' | 'genre' | 'tag' | 'author', idRaw: string | number) {
+    const sid = String(idRaw);
+    ABS_FILTER_SETTERS[kind](prev => prev.includes(sid) ? prev.filter(x => x !== sid) : [...prev, sid]);
+  }
+
+  function clearAbsFilter(kind: 'collection' | 'genre' | 'tag' | 'author') {
+    ABS_FILTER_SETTERS[kind]([]);
+  }
+
+  // Edit mode for the genre/tag chip rows (× badges → context menu)
+  const [chipEditing, setChipEditing] = useState(false);
+
+  const hasActiveFilter = !!selectedLibraryId || selectedGenreIds.length > 0 || selectedAuthorIds.length > 0 ||
+    selectedTagIds.length > 0 || selectedCollectionIds.length > 0;
+
   async function selectLibrary(idRaw: string | number | null) {
     const id = idRaw === null ? null : String(idRaw);
     if (id === selectedLibraryId) return;
@@ -498,48 +522,86 @@ export default function AudiobooksScreen() {
         </View>
       ) : (
         <>
-          {/* Filter Dropdowns - multi-select per type, AND across types */}
-          <FilterDropdowns
-            libraries={libraries}
-            genres={genres}
-            authors={authors}
-            tags={tags}
-            collections={collections}
-            selectedLibraryIds={selectedLibraryId ? [selectedLibraryId] : []}
-            selectedCollectionIds={selectedCollectionIds}
-            selectedGenreIds={selectedGenreIds}
-            selectedTagIds={selectedTagIds}
-            selectedAuthorIds={selectedAuthorIds}
-            singleSelectKinds={{ library: true }}
-            onToggle={(kind, id) => {
-              const sid = String(id);
-              if (kind === 'library') {
-                selectLibrary(sid);
-                return;
-              }
-              const setter = {
-                collection: setSelectedCollectionIds,
-                genre: setSelectedGenreIds,
-                tag: setSelectedTagIds,
-                author: setSelectedAuthorIds,
-              }[kind];
-              setter(prev => prev.includes(sid) ? prev.filter(x => x !== sid) : [...prev, sid]);
-            }}
-            onClearKind={(kind) => {
-              if (kind === 'library') { selectLibrary(null); return; }
-              const setter = {
-                collection: setSelectedCollectionIds,
-                genre: setSelectedGenreIds,
-                tag: setSelectedTagIds,
-                author: setSelectedAuthorIds,
-              }[kind];
-              setter([]);
-            }}
-            onClearAll={() => { selectLibrary(null); setSelectedGenreIds([]); setSelectedAuthorIds([]); setSelectedTagIds([]); setSelectedCollectionIds([]); setSearchInput(''); setSearchQuery(''); }}
-            onItemContextMenu={(item, type, x, y) => openChipMenu(item, type, x, y)}
-            isSelectionMode={isSelectionMode}
-            onToggleSelection={() => isSelectionMode ? exitSelectionMode() : setIsSelectionMode(true)}
-          />
+          {/* Filter bar: dropdowns for library/collection/author, chip rows for genre/tag */}
+          <View style={{
+            marginBottom: Spacing.sm,
+            backgroundColor: Platform.OS === 'web' ? `${colors.background}90` : colors.surface,
+            paddingVertical: Spacing.xs,
+            ...(Platform.OS === 'web' && {
+              backdropFilter: 'blur(12px)',
+              WebkitBackdropFilter: 'blur(12px)',
+              border: `1px solid ${colors.border}40`,
+              borderRadius: Radius.md,
+              boxShadow: '0 4px 30px rgba(0, 0, 0, 0.2)',
+            } as any),
+          }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.sm, gap: Spacing.xs }}
+            >
+              <FilterDropdown
+                kind="library"
+                items={libraries}
+                selectedIds={selectedLibraryId ? [selectedLibraryId] : []}
+                single
+                onToggle={(id) => selectLibrary(String(id))}
+                onClear={() => selectLibrary(null)}
+              />
+              <FilterDropdown
+                kind="collection"
+                items={collections}
+                selectedIds={selectedCollectionIds}
+                onToggle={(id) => toggleAbsFilter('collection', id)}
+                onClear={() => clearAbsFilter('collection')}
+              />
+              <FilterDropdown
+                kind="author"
+                items={authors}
+                selectedIds={selectedAuthorIds}
+                onToggle={(id) => toggleAbsFilter('author', id)}
+                onClear={() => clearAbsFilter('author')}
+              />
+              <FilterPill
+                label={chipEditing ? 'Done' : 'Edit'}
+                icon={chipEditing ? 'checkmark-done-outline' : 'create-outline'}
+                active={chipEditing}
+                onPress={() => setChipEditing(e => !e)}
+              />
+              {hasActiveFilter && (
+                <FilterPill label="Reset" icon="arrow-undo-outline" onPress={() => {
+                  selectLibrary(null);
+                  setSelectedGenreIds([]);
+                  setSelectedAuthorIds([]);
+                  setSelectedTagIds([]);
+                  setSelectedCollectionIds([]);
+                  setSearchInput('');
+                  setSearchQuery('');
+                }} />
+              )}
+              {isSelectionMode ? (
+                <FilterPill label="Done" icon="close-outline" active onPress={exitSelectionMode} />
+              ) : (
+                <FilterPill label="Select" icon="checkmark-circle-outline" onPress={() => setIsSelectionMode(true)} />
+              )}
+            </ScrollView>
+            <FilterRowNoLabel
+              label="Genre"
+              items={genres}
+              selectedIds={selectedGenreIds}
+              onSelect={(id) => id === null ? clearAbsFilter('genre') : toggleAbsFilter('genre', id)}
+              onContextMenu={(item, x, y) => openChipMenu(item, 'genre', x, y)}
+              editing={chipEditing}
+            />
+            <FilterRowNoLabel
+              label="Tag"
+              items={tags}
+              selectedIds={selectedTagIds}
+              onSelect={(id) => id === null ? clearAbsFilter('tag') : toggleAbsFilter('tag', id)}
+              onContextMenu={(item, x, y) => openChipMenu(item, 'tag', x, y)}
+              editing={chipEditing}
+            />
+          </View>
 
       {/* Continue Listening Section - outside scroll area */}
       {shouldShowContinueListening && (
