@@ -52,7 +52,7 @@ export default function GenreTagContextMenu({
 }: Props) {
   const { width, height } = useWindowDimensions();
   const { colors } = useTheme();
-  const [mode, setMode] = useState<'menu' | 'confirm-remove' | 'add-select' | 'rename' | 'working' | 'done'>('menu');
+  const [mode, setMode] = useState<'menu' | 'add-select' | 'rename' | 'working' | 'done'>('menu');
   const [working, setWorking] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState('');
@@ -114,7 +114,7 @@ export default function GenreTagContextMenu({
       setTimeout(() => { onRemoved(); handleClose(); }, 1000);
     } catch (e: any) {
       setError(e?.message ?? 'Something went wrong');
-      setMode('confirm-remove');
+      setMode('menu');
     } finally {
       setWorking(false);
     }
@@ -211,7 +211,7 @@ export default function GenreTagContextMenu({
               <Ionicons name="add-circle-outline" size={16} color={colors.accent} />
               <Text style={[styles.actionText, { color: colors.accent }]}>Add to other series</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionRow} onPress={() => setMode('confirm-remove')} activeOpacity={0.75}>
+            <TouchableOpacity style={styles.actionRow} onPress={runRemove} activeOpacity={0.75}>
               <Ionicons name="trash-outline" size={16} color={colors.error} />
               <Text style={[styles.actionText, { color: colors.error }]}>Remove from all series</Text>
             </TouchableOpacity>
@@ -316,23 +316,6 @@ export default function GenreTagContextMenu({
                 disabled={selectedSeriesIds.size === 0}
               >
                 <Text style={styles.deleteBtnText}>Add ({selectedSeriesIds.size})</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {/* Confirm Remove */}
-        {mode === 'confirm-remove' && (
-          <View style={styles.confirmArea}>
-            <Text style={[styles.confirmText, { color: colors.textPrimary }]}>
-              Remove "{itemTitle}" from every series that has it?
-            </Text>
-            <View style={styles.confirmButtons}>
-              <TouchableOpacity style={[styles.cancelBtn, { borderColor: colors.border }]} onPress={() => setMode('menu')}>
-                <Text style={[styles.cancelBtnText, { color: colors.textSecondary }]}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.deleteBtn, { backgroundColor: colors.error }]} onPress={runRemove}>
-                <Text style={styles.deleteBtnText}>Remove</Text>
               </TouchableOpacity>
             </View>
           </View>

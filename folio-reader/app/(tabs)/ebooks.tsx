@@ -616,6 +616,13 @@ export default function EbooksScreen() {
   // prevents re-requesting every loaded series on each pagination append.
   const authorSeriesFetchedRef = useRef<Set<number>>(new Set());
 
+  // Monotonic sequence for in-flight fetches. Mount, focus, and every
+  // create/remove/add action can overlap fetchMetadata/fetchSeries calls;
+  // without a guard the slowest *response* wins instead of the newest request,
+  // which is how a just-removed genre could be resurrected by a stale fetch.
+  const metadataFetchSeqRef = useRef(0);
+  const seriesFetchSeqRef = useRef(0);
+
   // Load persistent cache on mount (but NOT libraries — those are always fetched fresh)
   useEffect(() => {
     const loadPersistentCache = async () => {
@@ -675,7 +682,10 @@ export default function EbooksScreen() {
       setCollections(cache.collections);
       return;
     }
-    
+
+    const seq = ++metadataFetchSeqRef.current;
+    const isLatest = () => seq === metadataFetchSeqRef.current;
+
     // Fire each request independently so each section renders as soon as its own data arrives.
     // Genres and tags come straight from Kavita for the selected library; collections are
     // still filtered to those that have series in the selected library.
@@ -685,14 +695,14 @@ export default function EbooksScreen() {
       (async (): Promise<Genre[]> => {
         try {
           const allGenres = await kavitaAPI.getGenres(selectedLibraryId ?? undefined);
-          setGenres(allGenres);
+          if (isLatest()) setGenres(allGenres);
           return allGenres;
         } catch { return []; }
       })(),
       (async (): Promise<Tag[]> => {
         try {
           const allTags = await kavitaAPI.getTags(selectedLibraryId ?? undefined);
-          setTags(allTags);
+          if (isLatest()) setTags(allTags);
           return allTags;
         } catch { return []; }
       })(),
@@ -700,7 +710,7 @@ export default function EbooksScreen() {
         try {
           const allCollections = await kavitaAPI.getCollections();
           if (!selectedLibraryId) {
-            setCollections(allCollections);
+            if (isLatest()) setCollections(allCollections);
             return allCollections;
           }
           // Filter to only collections that have series in the selected library
@@ -710,12 +720,19 @@ export default function EbooksScreen() {
               series.filter(s => s.libraryId === selectedLibraryId).length > 0 ? { length: 1 } : { length: 0 }
             )
           );
-          setCollections(collectionsWithSeries);
+          if (isLatest()) setCollections(collectionsWithSeries);
           return collectionsWithSeries;
         } catch { return []; }
       })(),
     ]);
-    
+
+    // A newer fetchMetadata started while this one was in flight — its results
+    // are already stale, so don't let them overwrite state or the cache.
+    if (!isLatest()) {
+      console.log('[fetchMetadata] discarding stale response (seq', seq, ')');
+      return;
+    }
+
     // Update cache (use current libraries from state)
     const newCache = {
       libraryId: selectedLibraryId,
@@ -783,6 +800,8 @@ export default function EbooksScreen() {
   );
 
   const fetchSeries = useCallback(async (pageNum: number, reset: boolean) => {
+    const seq = ++seriesFetchSeqRef.current;
+    const isLatest = () => seq === seriesFetchSeqRef.current;
     setSeriesLoading(true);
     // Only reset-fetches clear the total — continuation pages may lack the
     // pagination header and would otherwise wipe a good total mid-scroll.
@@ -796,13 +815,12 @@ export default function EbooksScreen() {
         // Collections don't support pagination in the same way, so we fetch all and slice
         raw = await kavitaAPI.getSeriesForCollection(selectedCollectionId);
         // For collections, we don't support pagination - return all results at once
-        if (reset) {
+        if (reset && isLatest()) {
           setSeries(raw);
           setHasMore(false);
           setPage(0);
           setTotalSeries(raw.length);
         }
-        setSeriesLoading(false);
         return;
       } else if (selectedGenreId !== null) {
         raw = await kavitaAPI.getSeriesByGenre(selectedGenreId, pageNum, pageSize);
@@ -814,6 +832,10 @@ export default function EbooksScreen() {
         raw = await kavitaAPI.getSeriesForLibrary(selectedLibraryId, pageNum, pageSize);
       } else {
         raw = await kavitaAPI.getAllSeries(pageNum, pageSize);
+      }
+      if (!isLatest()) {
+        console.log('[fetchSeries] discarding stale response (seq', seq, ')');
+        return;
       }
       if (reset) {
         setSeries(raw);
@@ -831,9 +853,11 @@ export default function EbooksScreen() {
     } catch {
       // Failed to fetch series
     } finally {
-      setSeriesLoading(false);
-      setLoading(false);
-      setRefreshing(false);
+      if (isLatest()) {
+        setSeriesLoading(false);
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [selectedGenreId, selectedTagId, selectedLibraryId, selectedCollectionId, selectedAuthorId, searchQuery]);
 
