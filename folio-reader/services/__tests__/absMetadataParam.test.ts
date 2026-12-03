@@ -8,7 +8,11 @@ describe('absMetadataParam', () => {
     }
   });
 
-  it('is safe in a URL path segment', () => {
-    expect(absMetadataParam('???>>>')).not.toMatch(/[/+=?]/);
+  it('never contains characters a proxy could treat as path or query syntax', () => {
+    for (const name of ['???>>>', '~~~', '\u00ff\u00fe?']) {
+      const param = absMetadataParam(name);
+      expect(param).toMatch(/^[A-Za-z0-9_-]+$/);
+      expect(Buffer.from(decodeURIComponent(param), 'base64').toString()).toBe(name);
+    }
   });
 });
