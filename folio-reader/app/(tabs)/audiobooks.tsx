@@ -67,7 +67,6 @@ export default function AudiobooksScreen() {
   const [selectedCollectionIds, setSelectedCollectionIds] = useState<string[]>([]);
   const [collectionItems, setCollectionItems] = useState<Set<string>>(new Set());
   const [filtersExpanded, setFiltersExpanded] = useState(false);
-  const [activeFilterTab, setActiveFilterTab] = useState<'library' | 'genre' | 'author' | 'tag' | 'collection'>('library');
   const [showContinueListening, setShowContinueListening] = useState(true);
   const [continueSectionMinimized, setContinueSectionMinimized] = useState(false);
 
@@ -405,6 +404,7 @@ export default function AudiobooksScreen() {
 
   const hasActiveFilter = !!selectedLibraryId || selectedGenreIds.length > 0 || selectedAuthorIds.length > 0 ||
     selectedTagIds.length > 0 || selectedCollectionIds.length > 0;
+  const chipFilterCount = selectedGenreIds.length + selectedTagIds.length;
 
   async function selectLibrary(idRaw: string | number | null) {
     const id = idRaw === null ? null : String(idRaw);
@@ -563,6 +563,12 @@ export default function AudiobooksScreen() {
                 onClear={() => clearAbsFilter('author')}
               />
               <FilterPill
+                label={`Chips${chipFilterCount > 0 ? ` (${chipFilterCount})` : ''}`}
+                icon={filtersExpanded ? 'chevron-up' : 'chevron-down'}
+                active={filtersExpanded || chipFilterCount > 0}
+                onPress={() => setFiltersExpanded(e => !e)}
+              />
+              <FilterPill
                 label={chipEditing ? 'Done' : 'Edit'}
                 icon={chipEditing ? 'checkmark-done-outline' : 'create-outline'}
                 active={chipEditing}
@@ -585,6 +591,7 @@ export default function AudiobooksScreen() {
                 <FilterPill label="Select" icon="checkmark-circle-outline" onPress={() => setIsSelectionMode(true)} />
               )}
             </ScrollView>
+            {filtersExpanded && (<>
             <FilterRowNoLabel
               label="Genre"
               items={genres}
@@ -601,6 +608,7 @@ export default function AudiobooksScreen() {
               onContextMenu={(item, x, y) => openChipMenu(item, 'tag', x, y)}
               editing={chipEditing}
             />
+            </>)}
           </View>
 
       {/* Continue Listening Section - outside scroll area */}
