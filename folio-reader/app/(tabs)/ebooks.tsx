@@ -31,7 +31,7 @@ import SearchBar from '../../components/SearchBar';
 import { Typography, Spacing, Radius } from '../../constants/theme';
 import { storage } from '../../services/storage';
 import { STORAGE_KEYS } from '../../constants/config';
-import { FilterSection } from '../../components/FilterComponents';
+import { FilterDropdowns, FilterKind } from '../../components/FilterDropdowns';
 import { Ionicons } from '@expo/vector-icons';
 import { PWAInstallBanner } from '../../components/PWAInstallBanner';
 import TabHeader from '../../components/TabHeader';
@@ -559,10 +559,10 @@ export default function EbooksScreen() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [authors, setAuthors] = useState<{ id: number; title: string }[]>([]);
 
-  const [selectedGenreId, setSelectedGenreId] = useState<number | null>(null);
-  const [selectedTagId, setSelectedTagId] = useState<number | null>(null);
-  const [selectedCollectionId, setSelectedCollectionId] = useState<number | null>(null);
-  const [selectedAuthorId, setSelectedAuthorId] = useState<number | null>(null);
+  const [selectedGenreIds, setSelectedGenreIds] = useState<number[]>([]);
+  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
+  const [selectedCollectionIds, setSelectedCollectionIds] = useState<number[]>([]);
+  const [selectedAuthorIds, setSelectedAuthorIds] = useState<number[]>([]);
 
   const [recentSeries, setRecentSeries] = useState<Series[]>([]);
   const [recentSeriesLoaded, setRecentSeriesLoaded] = useState(false);
@@ -586,7 +586,7 @@ export default function EbooksScreen() {
   const [coverVersion, setCoverVersion] = useState(0); // Increment to force cover refresh after upload
 
   const [libraries, setLibraries] = useState<any[]>([]);
-  const [selectedLibraryId, setSelectedLibraryId] = useState<number | null>(null);
+  const [selectedLibraryIds, setSelectedLibraryIds] = useState<number[]>([]);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [activeFilterTab, setActiveFilterTab] = useState<'library' | 'genre' | 'author' | 'tag' | 'collection'>('library');
   const [showContinueReading, setShowContinueReading] = useState(true);
@@ -597,14 +597,14 @@ export default function EbooksScreen() {
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set());
   const [showBulkEditModal, setShowBulkEditModal] = useState(false);
 
-  const filterKey = `${selectedGenreId}|${selectedTagId}|${selectedCollectionId}|${selectedAuthorId}|${selectedLibraryId}|${searchQuery}`;
+  const filterKey = `${selectedGenreIds.join(',')}|${selectedTagIds.join(',')}|${selectedCollectionIds.join(',')}|${selectedAuthorIds.join(',')}|${selectedLibraryIds.join(',')}|${searchQuery}`;
   const prevFilterKey = useRef(filterKey);
   const flatListRef = useRef<FlatList<Series> | null>(null);
   const scrollPositionRef = useRef(0);
   
   // Cache for metadata to avoid redundant fetches
   const metadataCacheRef = useRef<{
-    libraryId: number | null;
+    libraryId: string | null;
     libraries: any[];
     genres: Genre[];
     tags: Tag[];
@@ -672,10 +672,16 @@ export default function EbooksScreen() {
   };
 
   const fetchMetadata = useCallback(async (force = false) => {
+    // Multi-select libraries: metadata lists scope to a single library only
+    // when exactly one is picked; collections match series in ANY selected lib.
+    const libKey = selectedLibraryIds.join(',');
+    const libSet = new Set(selectedLibraryIds);
+    const singleLibId = selectedLibraryIds.length === 1 ? selectedLibraryIds[0] : undefined;
+
     // Skip if we have cached data for this library and it's less than 5 minutes old
     const now = Date.now();
     const cache = metadataCacheRef.current;
-    if (!force && cache && cache.libraryId === selectedLibraryId && (now - cache.timestamp) < 5 * 60 * 1000) {
+    if (!force && cache && cache.libraryId === libKey && (now - cache.timestamp) < 5 * 60 * 1000) {
       // Use cached data
       setGenres(cache.genres);
       setTags(cache.tags);
@@ -694,14 +700,14 @@ export default function EbooksScreen() {
     const [fetchedGenres, fetchedTags, fetchedCollections] = await Promise.all([
       (async (): Promise<Genre[] | null> => {
         try {
-          const allGenres = await kavitaAPI.getGenres(selectedLibraryId ?? undefined, { throwOnError: true });
+          const allGenres = await kavitaAPI.getGenres(singleLibId, { throwOnError: true });
           if (isLatest()) setGenres(allGenres);
           return allGenres;
         } catch { return null; }
       })(),
       (async (): Promise<Tag[] | null> => {
         try {
-          const allTags = await kavitaAPI.getTags(selectedLibraryId ?? undefined, { throwOnError: true });
+          const allTags = await kavitaAPI.getTags(singleLibId, { throwOnError: true });
           if (isLatest()) setTags(allTags);
           return allTags;
         } catch { return null; }
@@ -709,15 +715,15 @@ export default function EbooksScreen() {
       (async (): Promise<Collection[] | null> => {
         try {
           const allCollections = await kavitaAPI.getCollections({ throwOnError: true });
-          if (!selectedLibraryId) {
+          if (libSet.size === 0) {
             if (isLatest()) setCollections(allCollections);
             return allCollections;
           }
-          // Filter to only collections that have series in the selected library
+          // Filter to only collections that have series in a selected library
           const collectionsWithSeries = await filterWithSeries(
             allCollections,
             (id) => kavitaAPI.getSeriesForCollection(id).then(series =>
-              series.filter(s => s.libraryId === selectedLibraryId).length > 0 ? { length: 1 } : { length: 0 }
+              series.some(s => libSet.has(s.libraryId)) ? { length: 1 } : { length: 0 }
             )
           );
           if (isLatest()) setCollections(collectionsWithSeries);
@@ -741,7 +747,7 @@ export default function EbooksScreen() {
     const anySucceeded = fetchedGenres !== null || fetchedTags !== null || fetchedCollections !== null;
     if (anySucceeded) {
       const newCache = {
-        libraryId: selectedLibraryId,
+        libraryId: libKey,
         libraries: libraries.length > 0 ? libraries : [],
         genres: fetchedGenres ?? prevCache?.genres ?? [],
         tags: fetchedTags ?? prevCache?.tags ?? [],
@@ -786,12 +792,12 @@ export default function EbooksScreen() {
       .then(libs => {
         setLibraries(libs);
         setLibrariesReady(true);
-        if (libs.length > 0 && selectedLibraryId === null) {
-          setSelectedLibraryId(libs[0].id);
+        if (libs.length > 0 && selectedLibraryIds.length === 0) {
+          setSelectedLibraryIds([libs[0].id]);
         }
       })
       .catch(() => setLibrariesReady(true));
-  }, [selectedLibraryId]);
+  }, [selectedLibraryIds]);
 
   // Refresh metadata (genres, tags, on-deck) silently whenever this tab regains focus.
   // Use cache if available (false = allow cache) for instant rendering
@@ -818,27 +824,14 @@ export default function EbooksScreen() {
       let raw: Series[] = [];
       if (searchQuery) {
         raw = (await kavitaAPI.searchSeries(searchQuery, pageNum, pageSize)) ?? [];
-      } else if (selectedCollectionId !== null) {
-        // Collections don't support pagination in the same way, so we fetch all and slice
-        raw = await kavitaAPI.getSeriesForCollection(selectedCollectionId);
-        // For collections, we don't support pagination - return all results at once
-        if (reset && isLatest()) {
-          setSeries(raw);
-          setHasMore(false);
-          setPage(0);
-          setTotalSeries(raw.length);
-        }
-        return;
-      } else if (selectedGenreId !== null) {
-        raw = await kavitaAPI.getSeriesByGenre(selectedGenreId, pageNum, pageSize);
-      } else if (selectedTagId !== null) {
-        raw = await kavitaAPI.getSeriesByTag(selectedTagId, pageNum, pageSize);
-      } else if (selectedAuthorId !== null) {
-        raw = await kavitaAPI.getSeriesByAuthor(selectedAuthorId, pageNum, pageSize);
-      } else if (selectedLibraryId !== null) {
-        raw = await kavitaAPI.getSeriesForLibrary(selectedLibraryId, pageNum, pageSize);
       } else {
-        raw = await kavitaAPI.getAllSeries(pageNum, pageSize);
+        raw = await kavitaAPI.getSeriesFiltered({
+          libraryIds: selectedLibraryIds.length ? selectedLibraryIds : undefined,
+          collectionIds: selectedCollectionIds.length ? selectedCollectionIds : undefined,
+          genreIds: selectedGenreIds.length ? selectedGenreIds : undefined,
+          tagIds: selectedTagIds.length ? selectedTagIds : undefined,
+          authorIds: selectedAuthorIds.length ? selectedAuthorIds : undefined,
+        }, pageNum, pageSize);
       }
       if (!isLatest()) {
         console.log('[fetchSeries] discarding stale response (seq', seq, ')');
@@ -866,17 +859,33 @@ export default function EbooksScreen() {
         setRefreshing(false);
       }
     }
-  }, [selectedGenreId, selectedTagId, selectedLibraryId, selectedCollectionId, selectedAuthorId, searchQuery]);
+  }, [selectedGenreIds, selectedTagIds, selectedLibraryIds, selectedCollectionIds, selectedAuthorIds, searchQuery]);
 
   function selectLibrary(idRaw: string | number | null) {
     const id = idRaw === null ? null : Number(idRaw);
-    setSelectedLibraryId(id);
-    // Clear other filters when switching libraries
-    setSelectedGenreId(null);
-    setSelectedAuthorId(null);
-    setSelectedTagId(null);
-    setSelectedCollectionId(null);
+    // Header library picker stays single-select; the dropdowns handle multi.
+    setSelectedLibraryIds(id === null ? [] : [id]);
     // Note: fetchSeries is triggered by filterKey effect, no need to call manually
+  }
+
+  // Multi-select toggle helpers for the filter dropdowns
+  const FILTER_SETTERS: Record<FilterKind, React.Dispatch<React.SetStateAction<number[]>>> = {
+    library: setSelectedLibraryIds,
+    collection: setSelectedCollectionIds,
+    genre: setSelectedGenreIds,
+    tag: setSelectedTagIds,
+    author: setSelectedAuthorIds,
+  };
+
+  function toggleFilterId(kind: FilterKind, idRaw: string | number) {
+    const id = Number(idRaw);
+    FILTER_SETTERS[kind](prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  }
+
+  function clearFilterKind(kind: FilterKind) {
+    FILTER_SETTERS[kind]([]);
   }
 
   useEffect(() => {
@@ -1021,7 +1030,10 @@ export default function EbooksScreen() {
     clearSelection();
   };
 
-  const hasActiveFilter = selectedGenreId !== null || selectedTagId !== null || selectedCollectionId !== null || selectedAuthorId !== null;
+  const hasActiveFilter = selectedGenreIds.length > 0 || selectedTagIds.length > 0 ||
+    selectedCollectionIds.length > 0 || selectedAuthorIds.length > 0 || selectedLibraryIds.length > 0;
+  // Header title/library picker still shows a single library — the first selected.
+  const primaryLibraryId = selectedLibraryIds[0] ?? null;
 
   // Memoized renderItem to prevent unnecessary re-renders while scrolling
   const renderSeriesCard = useCallback(({ item }: { item: Series }) => (
@@ -1100,13 +1112,13 @@ export default function EbooksScreen() {
     } as any}>
       <PWAInstallBanner />
       <TabHeader
-        title={selectedLibraryId ? libraries.find(l => l.id === selectedLibraryId)?.name || 'Ebooks' : 'Ebooks'}
+        title={primaryLibraryId ? libraries.find(l => l.id === primaryLibraryId)?.name || 'Ebooks' : 'Ebooks'}
         count={totalSeries ?? series.length}
         countLabel="series"
         hasMore={totalSeries === null ? hasMore : false}
         serverName="Kavita"
         libraries={libraries}
-        selectedLibraryId={selectedLibraryId}
+        selectedLibraryId={primaryLibraryId}
         onSelectLibrary={selectLibrary}
       />
 
@@ -1116,33 +1128,30 @@ export default function EbooksScreen() {
         placeholder="Search series…"
       />
 
-      <FilterSection
+      <FilterDropdowns
         libraries={libraries}
         genres={genres}
         authors={authors}
         tags={tags}
         collections={collections}
-        selectedLibraryId={selectedLibraryId}
-        selectedGenreId={selectedGenreId}
-        selectedAuthorId={selectedAuthorId}
-        selectedTagId={selectedTagId}
-        selectedCollectionId={selectedCollectionId}
-        onSelectLibrary={selectLibrary}
-        onSelectGenre={(id) => { setSelectedGenreId(id === null ? null : Number(id)); setSelectedAuthorId(null); setSelectedTagId(null); setSelectedCollectionId(null); }}
-        onSelectAuthor={(id) => { setSelectedAuthorId(id === null ? null : Number(id)); setSelectedGenreId(null); setSelectedTagId(null); setSelectedCollectionId(null); }}
-        onSelectTag={(id) => { setSelectedTagId(id === null ? null : Number(id)); setSelectedGenreId(null); setSelectedAuthorId(null); setSelectedCollectionId(null); }}
-        onSelectCollection={(id) => { setSelectedCollectionId(id === null ? null : Number(id)); setSelectedGenreId(null); setSelectedAuthorId(null); setSelectedTagId(null); }}
-        onChipContextMenu={(item, type, x, y) => openChipMenu({ id: Number(item.id), title: item.title }, type, x, y)}
-        onCreateChip={(type) => setCreateChipModal({ visible: true, type })}
+        selectedLibraryIds={selectedLibraryIds}
+        selectedCollectionIds={selectedCollectionIds}
+        selectedGenreIds={selectedGenreIds}
+        selectedTagIds={selectedTagIds}
+        selectedAuthorIds={selectedAuthorIds}
+        onToggle={toggleFilterId}
+        onClearKind={clearFilterKind}
         onClearAll={() => {
-          setSelectedLibraryId(null);
-          setSelectedGenreId(null);
-          setSelectedAuthorId(null);
-          setSelectedTagId(null);
-          setSelectedCollectionId(null);
+          setSelectedLibraryIds([]);
+          setSelectedGenreIds([]);
+          setSelectedAuthorIds([]);
+          setSelectedTagIds([]);
+          setSelectedCollectionIds([]);
           setSearchInput('');
           setSearchQuery('');
         }}
+        onItemContextMenu={(item, type, x, y) => openChipMenu({ id: Number(item.id), title: item.title }, type, x, y)}
+        onCreateItem={(type) => setCreateChipModal({ visible: true, type })}
         isSelectionMode={isSelectionMode}
         onToggleSelection={() => isSelectionMode ? exitSelectionMode() : setIsSelectionMode(true)}
       />
@@ -1221,8 +1230,8 @@ export default function EbooksScreen() {
                   style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.accent, borderRadius: Radius.md, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl, marginTop: Spacing.sm }}
                   onPress={async () => {
                     try {
-                      if (selectedLibraryId) {
-                        await kavitaAPI.scanLibrary(selectedLibraryId);
+                      if (selectedLibraryIds.length === 1) {
+                        await kavitaAPI.scanLibrary(selectedLibraryIds[0]);
                       } else {
                         await kavitaAPI.scanAllLibraries();
                       }
@@ -1352,13 +1361,13 @@ export default function EbooksScreen() {
           if (id == null) return;
           if (chipMenu.itemType === 'genre') {
             setGenres(prev => prev.filter(g => g.id !== id));
-            if (selectedGenreId === id) setSelectedGenreId(null);
+            setSelectedGenreIds(prev => prev.filter(x => x !== id));
           } else if (chipMenu.itemType === 'author') {
             setAuthors(prev => prev.filter(a => a.id !== id));
-            if (selectedAuthorId === id) setSelectedAuthorId(null);
+            setSelectedAuthorIds(prev => prev.filter(x => x !== id));
           } else {
             setTags(prev => prev.filter(t => t.id !== id));
-            if (selectedTagId === id) setSelectedTagId(null);
+            setSelectedTagIds(prev => prev.filter(x => x !== id));
           }
           closeChipMenu(); 
           fetchMetadata(true); 

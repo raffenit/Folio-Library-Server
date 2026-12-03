@@ -154,6 +154,18 @@ export interface BookTocEntry {
   children?: BookTocEntry[];
 }
 
+/**
+ * Combined filter selection for getSeriesFiltered. Within a type ids are
+ * OR'd; across types AND'd. Empty/undefined arrays mean "no filter".
+ */
+export interface SeriesFilterSelection {
+  libraryIds?: number[];
+  collectionIds?: number[];
+  genreIds?: number[];
+  tagIds?: number[];
+  authorIds?: number[];
+}
+
 export interface ChapterInfo {
   chapterId: number;
   seriesId: number;
@@ -208,6 +220,15 @@ class KavitaAPI {
   private detectedEndpoints: Map<string, string> = new Map();
   private serverVersion: string | null = null;
   private lastSeriesTotal: number | null = null;
+  // Scoped (library/collection) filters fetch all candidates then slice — cache
+  // them per selection so infinite-scroll pages don't refetch everything.
+  private filteredCacheKey: string = '';
+  private filteredCache: Series[] | null = null;
+
+  private invalidateFilteredCache(): void {
+    this.filteredCacheKey = '';
+    this.filteredCache = null;
+  }
 
   /**
    * Kavita returns pagination metadata in the X-Pagination response header
@@ -1094,6 +1115,7 @@ class KavitaAPI {
 
   async updateSeries(series: Partial<Series> & { id: number; [key: string]: any }): Promise<void> {
     await this.client.post('/api/Series/update', series);
+    this.invalidateFilteredCache();
   }
 
   async getSeriesDetail(seriesId: number): Promise<SeriesDetail> {
@@ -1162,6 +1184,7 @@ class KavitaAPI {
 
   async updateSeriesMetadata(metadata: SeriesMetadata): Promise<void> {
     await this.client.post('/api/Series/metadata', { seriesMetadata: metadata });
+    this.invalidateFilteredCache();
   }
 
   // ── Collections ─────────────────────────────────────────────────────────────
@@ -1189,6 +1212,7 @@ class KavitaAPI {
       collectionTagTitle: '',
       seriesIds: [seriesId],
     });
+    this.invalidateFilteredCache();
   }
 
   async removeSeriesFromCollection(collection: Collection, seriesId: number): Promise<void> {
@@ -1196,6 +1220,7 @@ class KavitaAPI {
       tag: collection,
       seriesIdsToRemove: [seriesId],
     });
+    this.invalidateFilteredCache();
   }
 
   // ── Metadata — genres & tags ─────────────────────────────────────────────────
@@ -1368,6 +1393,124 @@ class KavitaAPI {
       KavitaAPI.FIELD_WRITERS, [authorId], undefined, page, pageSize,
     );
     return result ?? [];
+  }
+
+  // ── Multi-select filtering ────────────────────────────────────────────────
+
+  /** One v2 statement per metadata type — comma-joined ids OR within the type. */
+  private buildMetadataStatements(sel: SeriesFilterSelection): any[] {
+    const statements: any[] = [];
+    if (sel.genreIds?.length) {
+      statements.push({ field: KavitaAPI.FIELD_GENRES, comparison: KavitaAPI.CMP_CONTAINS, value: sel.genreIds.join(',') });
+    }
+    if (sel.tagIds?.length) {
+      statements.push({ field: KavitaAPI.FIELD_TAGS, comparison: KavitaAPI.CMP_CONTAINS, value: sel.tagIds.join(',') });
+    }
+    if (sel.authorIds?.length) {
+      statements.push({ field: KavitaAPI.FIELD_WRITERS, comparison: KavitaAPI.CMP_CONTAINS, value: sel.authorIds.join(',') });
+    }
+    return statements;
+  }
+
+  /** Single page of v2-filtered series, or null when every endpoint failed. */
+  private async querySeriesV2Page(statements: any[], page: number, pageSize: number): Promise<Series[] | null> {
+    const body = {
+      statements,
+      combination: KavitaAPI.COMBO_AND,
+      sortOptions: { sortField: KavitaAPI.SORT_NAME, isAscending: true },
+      limitTo: 0,
+    };
+    for (const endpoint of KavitaAPI.SERIES_FILTER_V2_ENDPOINTS) {
+      try {
+        const res = await this.client.post(endpoint, body, {
+          params: { pageNumber: page + 1, pageSize },
+        });
+        if (Array.isArray(res.data) || Array.isArray(res.data?.results)) {
+          this.capturePaginationTotal(res.headers);
+          return this.extractArray(res.data);
+        }
+      } catch { /* try next endpoint */ }
+    }
+    return null;
+  }
+
+  /** Every series matching the metadata statements, across all pages. */
+  private async fetchAllSeriesV2(statements: any[]): Promise<Series[]> {
+    const all: Series[] = [];
+    const pageSize = 200;
+    for (let page = 0; ; page++) {
+      const batch = await this.querySeriesV2Page(statements, page, pageSize);
+      if (batch === null) {
+        throw new Error('All series filter endpoints failed');
+      }
+      all.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return all;
+  }
+
+  /** Every series in every library, across all pages. */
+  private async fetchAllSeriesEverywhere(): Promise<Series[]> {
+    const all: Series[] = [];
+    const pageSize = 200;
+    for (let page = 0; ; page++) {
+      const batch = await this.getAllSeries(page, pageSize);
+      all.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return all;
+  }
+
+  /**
+   * Series filtered by any combination of library/collection/genre/tag/author
+   * selections. Metadata filters run server-side via the v2 filter API;
+   * library and collection scoping is applied client-side (the v2 API has no
+   * library/collection field), so scoped queries fetch all candidates once and
+   * slice the requested page locally.
+   */
+  async getSeriesFiltered(sel: SeriesFilterSelection, page = 0, pageSize = 30): Promise<Series[]> {
+    const hasMeta = !!(sel.genreIds?.length || sel.tagIds?.length || sel.authorIds?.length);
+    const hasScope = !!(sel.libraryIds?.length || sel.collectionIds?.length);
+
+    // Unscoped: server-side pagination keeps this cheap.
+    if (!hasScope) {
+      if (!hasMeta) return this.getAllSeries(page, pageSize);
+      const batch = await this.querySeriesV2Page(this.buildMetadataStatements(sel), page, pageSize);
+      return batch ?? [];
+    }
+
+    const cacheKey = JSON.stringify(sel);
+    let candidates: Series[];
+    if (this.filteredCacheKey === cacheKey && this.filteredCache) {
+      candidates = this.filteredCache;
+    } else {
+      if (hasMeta) {
+        candidates = await this.fetchAllSeriesV2(this.buildMetadataStatements(sel));
+      } else {
+        candidates = await this.fetchAllSeriesEverywhere();
+      }
+
+      if (sel.libraryIds?.length) {
+        const libSet = new Set(sel.libraryIds);
+        candidates = candidates.filter(s => libSet.has(s.libraryId));
+      }
+
+      if (sel.collectionIds?.length) {
+        const allowed = new Set<number>();
+        for (const cid of sel.collectionIds) {
+          try {
+            for (const s of await this.getSeriesForCollection(cid)) allowed.add(s.id);
+          } catch { /* skip unreachable collection */ }
+        }
+        candidates = candidates.filter(s => allowed.has(s.id));
+      }
+
+      this.filteredCacheKey = cacheKey;
+      this.filteredCache = candidates;
+    }
+
+    this.lastSeriesTotal = candidates.length;
+    return candidates.slice(page * pageSize, (page + 1) * pageSize);
   }
 
   /** Remove a writer from the metadata of every series that has it. */

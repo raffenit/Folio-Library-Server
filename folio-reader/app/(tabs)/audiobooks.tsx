@@ -17,7 +17,7 @@ import SeriesContextMenu from '../../components/SeriesContextMenu';
 import { useSeriesContextMenu } from '../../hooks/useSeriesContextMenu';
 import { ContinueSection, ContinueItem } from '../../components/ContinueSection';
 import { AudiobookCard } from '../../components/AudiobookCard';
-import { FilterSection } from '../../components/FilterComponents';
+import { FilterDropdowns } from '../../components/FilterDropdowns';
 import { useGridColumns } from '../../hooks/useGridColumns';
 import SearchBar from '../../components/SearchBar';
 import ABSBulkEditModal from '../../components/ABSBulkEditModal';
@@ -60,10 +60,10 @@ export default function AudiobooksScreen() {
   const [authors, setAuthors] = useState<FilterItem[]>([]);
   const [tags, setTags] = useState<FilterItem[]>([]);
   const [collections, setCollections] = useState<FilterItem[]>([]);
-  const [selectedGenreId, setSelectedGenreId] = useState<string | null>(null);
-  const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
-  const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
-  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
+  const [selectedGenreIds, setSelectedGenreIds] = useState<string[]>([]);
+  const [selectedAuthorIds, setSelectedAuthorIds] = useState<string[]>([]);
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [selectedCollectionIds, setSelectedCollectionIds] = useState<string[]>([]);
   const [collectionItems, setCollectionItems] = useState<Set<string>>(new Set());
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [activeFilterTab, setActiveFilterTab] = useState<'library' | 'genre' | 'author' | 'tag' | 'collection'>('library');
@@ -175,53 +175,56 @@ export default function AudiobooksScreen() {
     }
   }, []);
 
-  // Fetch items in selected collection
-  const fetchCollectionItems = useCallback(async (collectionId: string) => {
-    try {
-      const collection = await absAPI.getCollection(collectionId);
-      const itemIds = new Set<string>();
-      // ABS returns items in .books or .items property
-      const items = collection.books || collection.items || [];
-      items.forEach((item: any) => {
-        const id = item.id || item.libraryItemId;
-        if (id) itemIds.add(String(id));
-      });
-      setCollectionItems(itemIds);
-    } catch {
-      setCollectionItems(new Set());
-    }
+  // Fetch items in the selected collections (union across all selected ids)
+  const fetchCollectionItems = useCallback(async (collectionIds: string[]) => {
+    const itemIds = new Set<string>();
+    await Promise.all(collectionIds.map(async (collectionId) => {
+      try {
+        const collection = await absAPI.getCollection(collectionId);
+        // ABS returns items in .books or .items property
+        const items = collection.books || collection.items || [];
+        items.forEach((item: any) => {
+          const id = item.id || item.libraryItemId;
+          if (id) itemIds.add(String(id));
+        });
+      } catch { /* skip unreachable collection */ }
+    }));
+    setCollectionItems(itemIds);
   }, []);
 
   // Filter items based on selected filters
   const filterItems = useCallback((allItems: LibraryItem[]) => {
     let filtered = allItems;
-    
-    if (selectedCollectionId) {
-      // When collection is selected, only show items in that collection
+
+    if (selectedCollectionIds.length > 0) {
+      // When collections are selected, only show items in any of them
       filtered = filtered.filter(item => collectionItems.has(String(item.id)));
     }
-    
-    if (selectedGenreId) {
+
+    if (selectedGenreIds.length > 0) {
+      const genreSet = new Set(selectedGenreIds);
       filtered = filtered.filter(item =>
-        (item.genres || []).some(g => String(g.id) === selectedGenreId)
+        (item.genres || []).some(g => genreSet.has(String(g.id)))
       );
     }
 
-    if (selectedTagId) {
+    if (selectedTagIds.length > 0) {
+      const tagSet = new Set(selectedTagIds);
       filtered = filtered.filter(item =>
-        (item.tags || []).some(t => String(t.id) === selectedTagId)
+        (item.tags || []).some(t => tagSet.has(String(t.id)))
       );
     }
-    
-    if (selectedAuthorId) {
+
+    if (selectedAuthorIds.length > 0) {
+      const authorSet = new Set(selectedAuthorIds);
       filtered = filtered.filter(item => {
         const author = item.author || (item as any).media?.metadata?.author;
-        return author === selectedAuthorId;
+        return author != null && authorSet.has(String(author));
       });
     }
-    
+
     return filtered;
-  }, [selectedGenreId, selectedAuthorId, selectedTagId, selectedCollectionId, collectionItems]);
+  }, [selectedGenreIds, selectedAuthorIds, selectedTagIds, selectedCollectionIds, collectionItems]);
 
   const fetchItems = useCallback(async (libraryId: string, pageNum: number, reset: boolean) => {
     try {
@@ -267,6 +270,31 @@ export default function AudiobooksScreen() {
       setLoading(false);
     }
   }, [extractFilters, filterItems, searchQuery]);
+
+  // "All libraries" — ABS has no cross-library items endpoint, so merge each
+  // library's first page client-side. Not paginated (hasMore stays false).
+  const fetchAllItems = useCallback(async () => {
+    try {
+      const provider = LibraryFactory.getProvider('abs');
+      const libs = await absAPI.getLibraries();
+      const merged: any[] = [];
+      for (const lib of libs) {
+        const data = await provider.getLibraryItems({ libraryId: lib.id, page: 0, limit: 200 });
+        if (Array.isArray(data)) merged.push(...data);
+      }
+      setAllItems(merged);
+      setItems(filterItems(merged));
+      extractFilters(merged);
+      setPage(0);
+      setHasMore(false);
+    } catch {
+      // Failed to fetch items across libraries
+    } finally {
+      setLoadingMore(false);
+      setRefreshing(false);
+      setLoading(false);
+    }
+  }, [extractFilters, filterItems]);
 
   const initialize = useCallback(async () => {
     setLoading(true);
@@ -331,16 +359,20 @@ export default function AudiobooksScreen() {
     const sub = DeviceEventEmitter.addListener('FOLIO_PLAYBACK_STOPPED', () => {
       if (selectedLibraryId) {
         fetchItems(selectedLibraryId, 0, true);
+      } else {
+        fetchAllItems();
       }
     });
     return () => sub.remove();
-  }, [selectedLibraryId, fetchItems]);
+  }, [selectedLibraryId, fetchItems, fetchAllItems]);
 
   function onRefresh() {
     setNetworkError(null);
+    setRefreshing(true);
     if (selectedLibraryId) {
-      setRefreshing(true);
       fetchItems(selectedLibraryId, 0, true);
+    } else {
+      fetchAllItems();
     }
   }
 
@@ -351,15 +383,17 @@ export default function AudiobooksScreen() {
   }
 
   async function selectLibrary(idRaw: string | number | null) {
-    const id = idRaw === null ? 'null' : String(idRaw);
+    const id = idRaw === null ? null : String(idRaw);
     if (id === selectedLibraryId) return;
     setSelectedLibraryId(id);
     setLoading(true);
     setItems([]);
     setAllItems([]);
-    setSelectedGenreId(null);
-    setSelectedAuthorId(null);
-    await fetchItems(id, 0, true);
+    if (id) {
+      await fetchItems(id, 0, true);
+    } else {
+      await fetchAllItems();
+    }
   }
 
   // Apply filters when selection changes
@@ -367,16 +401,16 @@ export default function AudiobooksScreen() {
     if (allItems.length > 0) {
       setItems(filterItems(allItems));
     }
-  }, [selectedGenreId, selectedAuthorId, selectedTagId, selectedCollectionId, collectionItems, allItems, filterItems]);
+  }, [selectedGenreIds, selectedAuthorIds, selectedTagIds, selectedCollectionIds, collectionItems, allItems, filterItems]);
 
   // Fetch collection items when collection selection changes
   useEffect(() => {
-    if (selectedCollectionId) {
-      fetchCollectionItems(selectedCollectionId);
+    if (selectedCollectionIds.length > 0) {
+      fetchCollectionItems(selectedCollectionIds);
     } else {
       setCollectionItems(new Set());
     }
-  }, [selectedCollectionId, fetchCollectionItems]);
+  }, [selectedCollectionIds, fetchCollectionItems]);
 
   // Continue listening: items with progress > 0 and < 100%
   const continueListening = useMemo(() => {
@@ -464,25 +498,45 @@ export default function AudiobooksScreen() {
         </View>
       ) : (
         <>
-          {/* Filter Section - Outside margin container for full width */}
-          <FilterSection
+          {/* Filter Dropdowns - multi-select per type, AND across types */}
+          <FilterDropdowns
             libraries={libraries}
             genres={genres}
             authors={authors}
             tags={tags}
             collections={collections}
-            selectedLibraryId={selectedLibraryId}
-            selectedGenreId={selectedGenreId}
-            selectedAuthorId={selectedAuthorId}
-            selectedTagId={selectedTagId}
-            selectedCollectionId={selectedCollectionId}
-            onSelectLibrary={selectLibrary}
-            onSelectGenre={(id) => setSelectedGenreId(id as string | null)}
-            onSelectAuthor={(id) => setSelectedAuthorId(id as string | null)}
-            onSelectTag={(id) => setSelectedTagId(id as string | null)}
-            onSelectCollection={(id) => setSelectedCollectionId(id as string | null)}
-            defaultTab="library"
-            onClearAll={() => { selectLibrary(null); setSelectedGenreId(null); setSelectedAuthorId(null); setSelectedTagId(null); setSelectedCollectionId(null); setSearchInput(''); setSearchQuery(''); }}
+            selectedLibraryIds={selectedLibraryId ? [selectedLibraryId] : []}
+            selectedCollectionIds={selectedCollectionIds}
+            selectedGenreIds={selectedGenreIds}
+            selectedTagIds={selectedTagIds}
+            selectedAuthorIds={selectedAuthorIds}
+            singleSelectKinds={{ library: true }}
+            onToggle={(kind, id) => {
+              const sid = String(id);
+              if (kind === 'library') {
+                selectLibrary(sid);
+                return;
+              }
+              const setter = {
+                collection: setSelectedCollectionIds,
+                genre: setSelectedGenreIds,
+                tag: setSelectedTagIds,
+                author: setSelectedAuthorIds,
+              }[kind];
+              setter(prev => prev.includes(sid) ? prev.filter(x => x !== sid) : [...prev, sid]);
+            }}
+            onClearKind={(kind) => {
+              if (kind === 'library') { selectLibrary(null); return; }
+              const setter = {
+                collection: setSelectedCollectionIds,
+                genre: setSelectedGenreIds,
+                tag: setSelectedTagIds,
+                author: setSelectedAuthorIds,
+              }[kind];
+              setter([]);
+            }}
+            onClearAll={() => { selectLibrary(null); setSelectedGenreIds([]); setSelectedAuthorIds([]); setSelectedTagIds([]); setSelectedCollectionIds([]); setSearchInput(''); setSearchQuery(''); }}
+            onItemContextMenu={(item, type, x, y) => openChipMenu(item, type, x, y)}
             isSelectionMode={isSelectionMode}
             onToggleSelection={() => isSelectionMode ? exitSelectionMode() : setIsSelectionMode(true)}
           />
@@ -532,11 +586,11 @@ export default function AudiobooksScreen() {
               <Ionicons name="headset-outline" size={48} color={colors.textMuted} />
               <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No audiobooks found</Text>
               <Text style={[styles.emptyText, { color: colors.textSecondary, textAlign: 'center' }]}>
-                {selectedGenreId || selectedAuthorId 
+                {selectedGenreIds.length > 0 || selectedAuthorIds.length > 0
                   ? 'Try clearing filters to see more results.'
                   : 'Your Audiobookshelf library appears to be empty. Try scanning for new files.'}
               </Text>
-              {!selectedGenreId && !selectedAuthorId && (
+              {selectedGenreIds.length === 0 && selectedAuthorIds.length === 0 && (
                 <TouchableOpacity
                   style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.accent, borderRadius: Radius.md, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl, marginTop: Spacing.sm }}
                   onPress={async () => {
@@ -661,10 +715,10 @@ export default function AudiobooksScreen() {
           if (id == null) return;
           if (chipMenu.itemType === 'genre') {
             setGenres(prev => prev.filter(g => g.id !== id));
-            if (selectedGenreId === id) setSelectedGenreId(null);
+            setSelectedGenreIds(prev => prev.filter(x => x !== id));
           } else {
             setTags(prev => prev.filter(t => t.id !== id));
-            if (selectedTagId === id) setSelectedTagId(null);
+            setSelectedTagIds(prev => prev.filter(x => x !== id));
           }
           closeChipMenu();
         }}

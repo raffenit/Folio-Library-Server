@@ -220,6 +220,7 @@ curl -I http://YOUR_KAVITA_URL:8050/api/image/series-cover?seriesId=1 \
 | 2026-04-27 | Fixed volumes array type checking | - |
 | 2026-04-27 | **Confirmed:** Image endpoints work with `?apiKey=` param (direct browser test) | - |
 | 2026-04-29 | **Fixed:** Series cover upload - use `id` param, `fromBase64: true`, and strip data URL prefix | - |
+| 2026-05-01 | Added `getSeriesFiltered()` — multi-select library/collection/genre/tag/author filtering (v2 statements for metadata, client-side scope intersection) | - |
 
 ---
 
