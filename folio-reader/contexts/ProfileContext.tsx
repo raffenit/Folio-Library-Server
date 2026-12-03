@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { storage } from '../services/storage';
+import { credentials } from '../config/credentials';
 import { autoBackup } from '../services/backup';
 import { Platform } from 'react-native';
 
@@ -61,6 +62,16 @@ const PROFILE_COLORS = [
 
 // ─── ProfileProvider Component ──────────────────────────────────────────────
 
+// Derive the profile-sync server URL. The webhook runs on port 9000 of the
+// same host that serves the app; PUBLIC_SERVER_URL may lack the port, so
+// prefer the page hostname on web.
+function deriveSyncServerUrl(): string | null {
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    return `http://${window.location.hostname}:9000`;
+  }
+  return null;
+}
+
 export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeProfile, setActiveProfile] = useState<Profile | null>(null);
@@ -77,27 +88,51 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const init = async () => {
-    const [url, key, did] = await Promise.all([
-      storage.getItem(SYNC_SERVER_URL_KEY),
-      storage.getItem(SYNC_API_KEY_KEY),
-      getOrCreateDeviceId(),
-    ]);
-    setSyncServerUrl(url);
-    setSyncApiKey(key);
-    setDeviceId(did);
-    await loadProfiles();
-    // Attempt cloud sync after loading local profiles (non-blocking, with timeout)
-    if (url && key && did) {
-      const syncWithTimeout = Promise.race([
-        syncFromCloud(did, url, key),
-        new Promise<boolean>(resolve => setTimeout(() => {
-          console.log('[ProfileSync] Startup sync timed out, continuing offline');
-          resolve(false);
-        }, 5000))
+    try {
+      const [url, key, did] = await Promise.all([
+        storage.getItem(SYNC_SERVER_URL_KEY),
+        storage.getItem(SYNC_API_KEY_KEY),
+        getOrCreateDeviceId(),
       ]);
-      syncWithTimeout.catch(err => {
-        console.log('[ProfileSync] Startup sync failed, continuing offline:', err);
-      });
+      setSyncServerUrl(url);
+      setSyncApiKey(key);
+      setDeviceId(did);
+
+      // Auto-provision sync credentials from build-time env when missing.
+      // This is what lets server settings survive a full browser data wipe:
+      // the API key is baked into the bundle and the webhook URL is derived
+      // from the page hostname, so no manual re-entry is needed.
+      let effectiveUrl = url;
+      let effectiveKey = key;
+      if (!effectiveUrl || !effectiveKey) {
+        const envKey = await credentials.profile.getApiKey();
+        const derivedUrl = deriveSyncServerUrl();
+        if (envKey && derivedUrl) {
+          console.log('[ProfileSync] Auto-provisioning sync credentials');
+          await setSyncCredentials(derivedUrl, envKey);
+          effectiveUrl = derivedUrl;
+          effectiveKey = envKey;
+        }
+      }
+
+      await loadProfiles();
+
+      // Wait (bounded) for the cloud restore before finishing init so that
+      // AuthContext — which mounts in parallel and reads server credentials
+      // from storage — sees restored settings after a cache wipe.
+      if (effectiveUrl && effectiveKey && did) {
+        await Promise.race([
+          syncFromCloud(did, effectiveUrl, effectiveKey),
+          new Promise<boolean>(resolve => setTimeout(() => {
+            console.log('[ProfileSync] Startup sync timed out, continuing offline');
+            resolve(false);
+          }, 5000))
+        ]).catch(err => {
+          console.log('[ProfileSync] Startup sync failed, continuing offline:', err);
+        });
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -135,8 +170,6 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err) {
       console.error('[ProfileContext] Error loading profiles:', err);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -164,22 +197,27 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const syncToCloud = async (did: string, url: string, key: string): Promise<boolean> => {
     try {
       // Get global server credentials to sync across devices
-      const [kavitaUrl, kavitaKey, absUrl, absToken, activeServerType] = await Promise.all([
+      const [kavitaUrl, kavitaKey, absUrl, absToken, activeServerType,
+             kavitaUser, kavitaPass, absUser, absPass] = await Promise.all([
         storage.getItem('folio_kavita_server_url'),
         storage.getItem('folio_kavita_api_key'),
         storage.getItem('folio_abs_server_url'),
         storage.getItem('folio_abs_api_key'),
         storage.getItem('folio_active_server_type'),
+        storage.getItem('folio_kavita_username'),
+        storage.getItem('folio_kavita_password'),
+        storage.getItem('folio_abs_username'),
+        storage.getItem('folio_abs_password'),
       ]);
-      
+
       const payload = {
         profiles,
         activeProfileId: activeProfile?.id || null,
         syncedAt: Date.now(),
         // Global server config - shared across all devices
         serverConfig: {
-          kavita: { url: kavitaUrl, apiKey: kavitaKey },
-          abs: { url: absUrl, apiKey: absToken },
+          kavita: { url: kavitaUrl, apiKey: kavitaKey, username: kavitaUser, password: kavitaPass },
+          abs: { url: absUrl, apiKey: absToken, username: absUser, password: absPass },
           activeServerType,
         },
       };
@@ -246,11 +284,15 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
           console.log('[ProfileSync] Restoring server config from cloud');
           if (serverConfig.kavita?.url) await storage.setItem('folio_kavita_server_url', serverConfig.kavita.url);
           if (serverConfig.kavita?.apiKey) await storage.setItem('folio_kavita_api_key', serverConfig.kavita.apiKey);
+          if (serverConfig.kavita?.username) await storage.setItem('folio_kavita_username', serverConfig.kavita.username);
+          if (serverConfig.kavita?.password) await storage.setItem('folio_kavita_password', serverConfig.kavita.password);
           if (serverConfig.abs?.url) await storage.setItem('folio_abs_server_url', serverConfig.abs.url);
           if (serverConfig.abs?.apiKey) await storage.setItem('folio_abs_api_key', serverConfig.abs.apiKey);
+          if (serverConfig.abs?.username) await storage.setItem('folio_abs_username', serverConfig.abs.username);
+          if (serverConfig.abs?.password) await storage.setItem('folio_abs_password', serverConfig.abs.password);
           if (serverConfig.activeServerType) await storage.setItem('folio_active_server_type', serverConfig.activeServerType);
         }
-        
+
         setLastSyncTime(Date.now());
         console.log('[ProfileSync] Downloaded from cloud:', serverProfiles.length, 'profiles');
         return true;
@@ -454,8 +496,12 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         console.log('[importCloudProfiles] Restoring server config');
         if (serverConfig.kavita?.url) await storage.setItem('folio_kavita_server_url', serverConfig.kavita.url);
         if (serverConfig.kavita?.apiKey) await storage.setItem('folio_kavita_api_key', serverConfig.kavita.apiKey);
+        if (serverConfig.kavita?.username) await storage.setItem('folio_kavita_username', serverConfig.kavita.username);
+        if (serverConfig.kavita?.password) await storage.setItem('folio_kavita_password', serverConfig.kavita.password);
         if (serverConfig.abs?.url) await storage.setItem('folio_abs_server_url', serverConfig.abs.url);
         if (serverConfig.abs?.apiKey) await storage.setItem('folio_abs_api_key', serverConfig.abs.apiKey);
+        if (serverConfig.abs?.username) await storage.setItem('folio_abs_username', serverConfig.abs.username);
+        if (serverConfig.abs?.password) await storage.setItem('folio_abs_password', serverConfig.abs.password);
         if (serverConfig.activeServerType) await storage.setItem('folio_active_server_type', serverConfig.activeServerType);
       }
       

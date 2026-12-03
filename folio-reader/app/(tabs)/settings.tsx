@@ -87,6 +87,7 @@ function SettingRow({ icon, label, value, onPress, destructive, loading, statusT
 // ── Kavita Configuration Modal ────────────────────────────────────────────────
 
 function KavitaConfigModal({ visible, onClose, onSuccess }: { visible: boolean; onClose: () => void; onSuccess?: () => void }) {
+  const { syncProfiles } = useProfile();
   const { colors } = useTheme();
   const [url, setUrl] = useState('');
   const [key, setKey] = useState('');
@@ -153,6 +154,7 @@ function KavitaConfigModal({ visible, onClose, onSuccess }: { visible: boolean; 
       console.log('[KavitaModal] Starting save and test...');
       await kavitaAPI.saveCredentials(url.trim(), username.trim(), password.trim(), key.trim() || undefined);
       await kavitaAPI.setProgressTrackingEnabled(progressTracking);
+      void syncProfiles().catch(() => {});
 
       // Always validate API key first — this is the baseline requirement
       const apiOk = await kavitaAPI.validateApiKey();
@@ -231,7 +233,7 @@ function KavitaConfigModal({ visible, onClose, onSuccess }: { visible: boolean; 
       'This will remove your server connection. You can reconnect at any time.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Disconnect', style: 'destructive', onPress: async () => { await kavitaAPI.logout(); onClose(); } },
+        { text: 'Disconnect', style: 'destructive', onPress: async () => { await kavitaAPI.logout(); void syncProfiles().catch(() => {}); onClose(); } },
       ]
     );
   }
@@ -381,6 +383,7 @@ function KavitaConfigModal({ visible, onClose, onSuccess }: { visible: boolean; 
 // ── ABS Configuration Modal ───────────────────────────────────────────────────
 
 function ABSConfigModal({ visible, onClose, onSuccess }: { visible: boolean; onClose: () => void; onSuccess?: () => void }) {
+  const { syncProfiles } = useProfile();
   const { colors } = useTheme();
   const [url, setUrl] = useState('');
   const [key, setKey] = useState('');
@@ -454,6 +457,7 @@ function ABSConfigModal({ visible, onClose, onSuccess }: { visible: boolean; onC
     try {
       await absAPI.saveCredentials(url.trim(), key.trim());
       await absAPI.setProgressTrackingEnabled(progressTracking);
+      void syncProfiles().catch(() => {});
 
       // Always validate API key first — this is the baseline requirement
       setStatus('Testing connection...');
@@ -498,6 +502,7 @@ function ABSConfigModal({ visible, onClose, onSuccess }: { visible: boolean; onC
 
   async function handleClear() {
     await absAPI.clearCredentials();
+    void syncProfiles().catch(() => {});
     onClose();
   }
 

@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { kavitaAPI } from '../services/kavitaAPI';
 import { absAPI } from '../services/audiobookshelfAPI';
 import { storage } from '../services/storage';
 import { Platform } from 'react-native';
 import { PROXY_PATH } from '../config/proxy';
+import { useProfile } from './ProfileContext';
 
 export type ServerType = 'kavita' | 'abs' | null;
 
@@ -52,13 +53,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [serverType, setServerType] = useState<ServerType>(null);
   const [kavitaConnected, setKavitaConnected] = useState(false);
   const [absConnected, setAbsConnected] = useState(false);
+  // ProfileContext restores server credentials from cloud sync during its
+  // init; wait for it so a cache wipe doesn't leave auth reading empty creds.
+  const { loading: profilesLoading, syncProfiles } = useProfile();
+  const authInitStarted = useRef(false);
 
   // Derived: authenticated if at least one server is connected
   const isAuthenticated = kavitaConnected || absConnected;
 
   useEffect(() => {
+    if (profilesLoading || authInitStarted.current) return;
+    authInitStarted.current = true;
     initializeAuth();
-  }, []);
+  }, [profilesLoading]);
 
   async function initializeAuth() {
     try {
@@ -154,6 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               await storage.setItem('folio_active_server_type', 'abs');
               setServerType('abs');
               setServerUrl(absAPI.getServerUrl());
+              void syncProfiles().catch(() => {});
               return { success: true };
             }
           }
@@ -173,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await storage.setItem('folio_active_server_type', 'kavita');
           setServerType('kavita');
           setServerUrl(kavitaAPI.getServerUrl());
+          void syncProfiles().catch(() => {});
           return { success: true };
         }
       } catch (kavitaErr: any) {
@@ -191,6 +200,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               await storage.setItem('folio_active_server_type', 'abs');
               setServerType('abs');
               setServerUrl(absAPI.getServerUrl());
+              void syncProfiles().catch(() => {});
               return { success: true };
             }
           }
@@ -209,6 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await kavitaAPI.logout();
     await absAPI.clearCredentials();
     await storage.deleteItem('folio_active_server_type');
+    void syncProfiles().catch(() => {});
     
     setKavitaConnected(false);
     setAbsConnected(false);
@@ -218,6 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function logoutKavita() {
     await kavitaAPI.logout();
+    void syncProfiles().catch(() => {});
     setKavitaConnected(false);
     if (serverType === 'kavita') {
       // Switch to ABS if available, otherwise clear
@@ -235,6 +247,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function logoutABS() {
     await absAPI.clearCredentials();
+    void syncProfiles().catch(() => {});
     setAbsConnected(false);
     if (serverType === 'abs') {
       // Switch to Kavita if available, otherwise clear
