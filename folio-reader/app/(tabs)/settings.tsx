@@ -665,6 +665,7 @@ function ABSConfigModal({ visible, onClose, onSuccess }: { visible: boolean; onC
 function GoogleBooksConfigModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const [key, setKey] = useState('');
+  const { syncProfiles } = useProfile();
 
   useEffect(() => {
     if (visible) {
@@ -674,6 +675,7 @@ function GoogleBooksConfigModal({ visible, onClose }: { visible: boolean; onClos
 
   async function handleSave() {
     await storage.setItem(STORAGE_KEYS.GOOGLE_BOOKS.API_KEY, key.trim());
+    void syncProfiles().catch(() => {});
     onClose();
   }
 

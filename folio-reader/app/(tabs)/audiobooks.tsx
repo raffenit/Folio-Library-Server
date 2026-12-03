@@ -624,6 +624,7 @@ export default function AudiobooksScreen() {
       {shouldShowContinueListening && (
         <View style={{ marginHorizontal: Spacing.base }}>
           <ContinueSection
+            coverAspect={1}
             title="Continue Listening"
             minimized={continueSectionMinimized}
             items={continueListening.map((item): ContinueItem => ({
