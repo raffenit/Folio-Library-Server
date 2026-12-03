@@ -898,10 +898,11 @@ export default function EbooksScreen() {
             label={chipEditing ? 'Done' : 'Edit'}
             icon={chipEditing ? 'checkmark-done-outline' : 'create-outline'}
             active={chipEditing}
+            ghost={!chipEditing}
             onPress={() => setChipEditing(e => !e)}
           />
           {hasActiveFilter && (
-            <FilterPill label="Reset" icon="arrow-undo-outline" onPress={() => {
+            <FilterPill label="Reset" icon="arrow-undo-outline" ghost onPress={() => {
               setSelectedLibraryIds([]);
               setSelectedGenreIds([]);
               setSelectedAuthorIds([]);
@@ -916,6 +917,7 @@ export default function EbooksScreen() {
               label="Done"
               icon="close-outline"
               active
+              ghost
               onPress={exitSelectionMode}
             />
           )}
@@ -923,6 +925,7 @@ export default function EbooksScreen() {
             <FilterPill
               label="Select"
               icon="checkmark-circle-outline"
+              ghost
               onPress={() => setIsSelectionMode(true)}
             />
           )}

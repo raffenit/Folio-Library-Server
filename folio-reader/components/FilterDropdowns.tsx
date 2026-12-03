@@ -226,13 +226,16 @@ export function FilterDropdown<T extends NamedItem>({
   );
 }
 
-export function FilterPill({ label, icon, active = false, onPress }: {
+export function FilterPill({ label, icon, active = false, onPress, ghost = false }: {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   active?: boolean;
   onPress: () => void;
+  /** Borderless muted style for action buttons (Edit/Reset/Select) so they don't read as filter dropdowns. */
+  ghost?: boolean;
 }) {
   const { colors } = useTheme();
+  const tint = active ? colors.accent : colors.textSecondary;
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -240,20 +243,20 @@ export function FilterPill({ label, icon, active = false, onPress }: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 4,
-        paddingHorizontal: Spacing.md,
+        paddingHorizontal: ghost ? Spacing.sm : Spacing.md,
         paddingVertical: Spacing.xs,
         borderRadius: Radius.md,
-        backgroundColor: active ? colors.accentSoft : colors.surface,
-        borderWidth: 1,
+        backgroundColor: ghost ? 'transparent' : active ? colors.accentSoft : colors.surface,
+        borderWidth: ghost ? 0 : 1,
         borderColor: active ? colors.accent : colors.border,
       }}
       activeOpacity={0.75}
     >
-      <Ionicons name={icon} size={16} color={active ? colors.accent : colors.textSecondary} />
+      <Ionicons name={icon} size={ghost ? 15 : 16} color={ghost && !active ? colors.textMuted : tint} />
       <Text style={{
         fontSize: Typography.sm,
         fontWeight: Typography.medium,
-        color: active ? colors.accent : colors.textSecondary,
+        color: ghost && !active ? colors.textMuted : tint,
       }}>
         {label}
       </Text>
