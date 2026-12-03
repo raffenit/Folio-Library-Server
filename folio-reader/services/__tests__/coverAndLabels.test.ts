@@ -3,7 +3,7 @@ import { stripDataUrlPrefix, sniffImageMime, needsTranscode, dataUrlMime } from 
 import { bumpCoverVersion, getCoverToken, getCoverVersion } from '../coverVersion';
 import { goBack } from '../navigation';
 
-import { withEditLocks } from '../kavitaMetadataLocks';
+import { withEditLocks, withSeriesEditLocks } from '../kavitaMetadataLocks';
 
 const b64 = (bytes: string) => Buffer.from(bytes, 'binary').toString('base64');
 const JPEG = b64('\xFF\xD8\xFF\xE0' + '\0'.repeat(20));
@@ -104,5 +104,34 @@ describe('withEditLocks', () => {
     const out = withEditLocks({ ...base, summary: 'New', writers: [] }, base);
     expect(out.summaryLocked).toBe(true);
     expect(out.writerLocked).toBe(true);
+  });
+});
+
+describe('manual edits lock every changed field', () => {
+  const base = {
+    id: 1, seriesId: 1, summary: 'Old', genres: [], tags: [], writers: [],
+    publishers: [{ id: 1, name: 'Tor' }], releaseYear: 2001, language: 'en', ageRating: 0,
+  } as any;
+
+  it('locks publisher, release year and language when edited', () => {
+    const out = withEditLocks({ ...base, publishers: [{ id: 0, name: 'Orbit' }], releaseYear: 2003, language: 'fr' }, base);
+    expect(out.publisherLocked).toBe(true);
+    expect(out.releaseYearLocked).toBe(true);
+    expect(out.languageLocked).toBe(true);
+    expect(out.ageRatingLocked).toBeUndefined();
+    expect(out.summaryLocked).toBeUndefined();
+  });
+
+  it('locks the title when a series is renamed', () => {
+    const out = withSeriesEditLocks({ id: 1, localizedName: 'Fixed Title' }, { id: 1, localizedName: 'bad_title v01', sortName: 'x' });
+    expect(out.localizedName).toBe('Fixed Title');
+    expect(out.localizedNameLocked).toBe(true);
+    expect(out.sortNameLocked).toBeUndefined();
+    expect(out.sortName).toBe('x');
+  });
+
+  it('keeps an existing title lock on unrelated updates', () => {
+    const out = withSeriesEditLocks({ id: 1 }, { id: 1, localizedName: 'Kept', localizedNameLocked: true });
+    expect(out.localizedNameLocked).toBe(true);
   });
 });

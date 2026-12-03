@@ -1,6 +1,6 @@
 import { getCoverToken } from './coverVersion';
 import { stripDataUrlPrefix } from './coverImage';
-import { withEditLocks } from './kavitaMetadataLocks';
+import { withEditLocks, withSeriesEditLocks } from './kavitaMetadataLocks';
 import axios, { AxiosInstance } from 'axios';
 import { Platform } from 'react-native';
 import { KAVITA_ENDPOINTS, tryEndpoints } from '../config/kavitaEndpoints';
@@ -1123,7 +1123,7 @@ class KavitaAPI {
     // resets an uploaded cover to the file's embedded image. Send the full
     // current record so only the supplied fields change.
     const current = (await this.client.get(`/api/Series/${series.id}`)).data ?? {};
-    await this.client.post('/api/Series/update', { ...current, ...series });
+    await this.client.post('/api/Series/update', withSeriesEditLocks(series, current));
     this.invalidateFilteredCache();
   }
 
