@@ -1,3 +1,4 @@
+import { getCoverToken } from './coverVersion';
 import axios, { AxiosInstance } from 'axios';
 import { Platform } from 'react-native';
 import { storage } from './storage';
@@ -705,6 +706,8 @@ class AudiobookshelfAPI {
     if (bustCache) {
       url += `&t=${Date.now()}`;
     }
+    const token = getCoverToken('abs', itemId);
+    if (token) url += `&ct=${token}`;
     
     if (this.proxyOrigin) {
       return PROXY_PATH + encodeURIComponent(url);

@@ -23,6 +23,8 @@ import { LibraryVolume, LibraryChapter } from '@/services/LibraryProvider';
 import { useAudioPlayer } from '@/contexts/AudioPlayerContext';
 import { absAPI, ABSLibraryItem } from '@/services/audiobookshelfAPI';
 import { LibraryFactory } from '@/services/LibraryFactory';
+import { isKavitaSentinel, realNumber, KAVITA_SPECIAL_VOLUME } from '@/services/kavitaSentinels';
+import { goBack } from '@/services/navigation';
 
 // Modular Components
 import { CoverPickerModal } from '@/components/modals/CoverPickerModal';
@@ -55,17 +57,15 @@ export function flatChapters(volumes: LibraryVolume[]) {
   return result;
 }
 
-/** Human-readable chapter label: title, else range, else normalized number. */
+/** Human-readable chapter label: title, else range, else normalized number.
+ *  Kavita's ±100000 placeholders are never shown. */
 export function chapterLabel(chapter: LibraryChapter): string {
   const title = chapter.title?.trim();
-  if (title) return title;
+  if (title && !isKavitaSentinel(title)) return title;
   const range = chapter.range?.trim();
-  if (range) return `Chapters ${range}`;
-  const num = Number(chapter.number);
-  if (chapter.number != null && String(chapter.number).trim() !== '' && !Number.isNaN(num) && num > 0) {
-    return `Chapter ${num}`;
-  }
-  return 'Chapter';
+  if (range && !isKavitaSentinel(range) && !range.split('-').some(isKavitaSentinel)) return `Chapters ${range}`;
+  const num = realNumber(chapter.number);
+  return num != null ? `Chapter ${num}` : 'Chapter';
 }
 
 /** Display label for a chapter's size — word count for reflowable formats
@@ -76,18 +76,18 @@ function chapterSizeLabel(chapter: LibraryChapter): string | null {
   if (reflowable && wc > 0) {
     return wc >= 1000 ? `~${Math.round(wc / 1000)}k words` : `${wc} words`;
   }
-  return chapter.pages > 0 ? `${chapter.pages} pages` : null;
+  return chapter.pages > 0 && !isKavitaSentinel(chapter.pages) ? `${chapter.pages} pages` : null;
 }
 
-/** Volume header text — null when the volume is an unnumbered Kavita special
- *  (name/number of -100000 means "loose files", not a real volume). */
+/** Volume header text — null for Kavita's loose-files volume (-100000);
+ *  "Specials" for its specials volume (100000). */
 function volumeLabel(volume: LibraryVolume): string | null {
   const name = volume.name?.trim();
-  // "-100000" (or any bare negative number) is Kavita's "loose files" sentinel
-  const nameIsSentinel = !name || /^-\d+(\.\d+)?$/.test(name);
-  if (name && !nameIsSentinel) return name;
-  const n = Number(volume.number);
-  return Number.isFinite(n) && n > 0 ? `Volume ${n}` : null;
+  const isSpecials = Number(volume.number) === KAVITA_SPECIAL_VOLUME || Number(name) === KAVITA_SPECIAL_VOLUME;
+  if (isSpecials) return 'Specials';
+  if (name && !isKavitaSentinel(name) && !/^-\d+(\.\d+)?$/.test(name)) return name;
+  const n = realNumber(volume.number);
+  return n != null ? `Volume ${n}` : null;
 }
 
 /** Pick first unfinished chapter, or last one if all done. */
@@ -290,7 +290,7 @@ export default function SeriesDetailScreen() {
     return (
       <View style={styles.centered}>
         <Text style={styles.errorText}>{error || 'Could not load series.'}</Text>
-        <TouchableOpacity onPress={() => router.back()}>
+        <TouchableOpacity onPress={() => goBack(router, '/(tabs)/ebooks')}>
           <Text style={styles.backLink}>&larr; Go back</Text>
         </TouchableOpacity>
       </View>
@@ -301,7 +301,7 @@ export default function SeriesDetailScreen() {
     <View style={styles.container}>
       {/* Header with back button - matches ebook reader style */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
+        <TouchableOpacity onPress={() => goBack(router, '/(tabs)/ebooks')}>
           <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <View style={{ flex: 1, alignItems: 'center' }}>

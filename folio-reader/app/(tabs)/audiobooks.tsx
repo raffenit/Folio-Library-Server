@@ -20,7 +20,7 @@ import { AudiobookCard } from '../../components/AudiobookCard';
 import { FilterDropdown, FilterPill } from '../../components/FilterDropdowns';
 import { FilterRowNoLabel } from '../../components/FilterComponents';
 import { useGridColumns } from '../../hooks/useGridColumns';
-import SearchBar from '../../components/SearchBar';
+import SearchBar, { FILTER_BAR_INSET } from '../../components/SearchBar';
 import ABSBulkEditModal from '../../components/ABSBulkEditModal';
 
 interface FilterItem {
@@ -494,6 +494,7 @@ export default function AudiobooksScreen() {
         value={searchInput}
         onChangeText={setSearchInput}
         placeholder="Search audiobooks…"
+        inset={FILTER_BAR_INSET}
       />
 
       {networkError && items.length === 0 ? (

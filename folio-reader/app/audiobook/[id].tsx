@@ -20,6 +20,8 @@ import { MarkdownText } from '@/components/MarkdownText';
 import { startReadingSession, endReadingSession } from '@/services/stats';
 import { proxyUrl } from '@/config/proxy';
 import { bumpCoverVersion } from '@/services/coverVersion';
+import { goBack } from '@/services/navigation';
+import { prepareCoverForUpload } from '@/services/coverImage';
 import { credentials } from '@/config/credentials';
 
 import Slider from '@react-native-community/slider';
@@ -316,7 +318,7 @@ export default function AudiobookPlayerScreen() {
         >
           <Text style={{ color: colors.textOnAccent, fontWeight: '600' }}>Retry</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => router.back()} style={{ marginTop: 12 }}>
+        <TouchableOpacity onPress={() => goBack(router, '/(tabs)/audiobooks')} style={{ marginTop: 12 }}>
           <Text style={{ color: colors.textSecondary, fontSize: 13 }}>Go back</Text>
         </TouchableOpacity>
       </View>
@@ -343,7 +345,7 @@ export default function AudiobookPlayerScreen() {
       <View style={styles.screen}>
         {/* ── Header ── */}
         <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => goBack(router, '/(tabs)/audiobooks')}>
             <Ionicons name="chevron-down" size={26} color={colors.textPrimary} />
           </TouchableOpacity>
         </View>
@@ -798,10 +800,10 @@ function ABSCoverPickerModal({ visible, itemId, title, onClose, onSaved }: any) 
     setUploading(true);
     setError('');
     try {
-      await absAPI.updateCoverUrl(itemId, url);
+      await absAPI.updateCoverUrl(itemId, await prepareCoverForUpload(url));
       // Give ABS a moment
       await new Promise(r => setTimeout(r, 1000));
-      bumpCoverVersion();
+      bumpCoverVersion({ provider: 'abs', id: itemId });
       onSaved();
       onClose();
     } catch (e: any) {

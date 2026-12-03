@@ -17,6 +17,7 @@ import { ContinueSection, ContinueItem } from '../../components/ContinueSection'
 import SeriesContextMenu from '../../components/SeriesContextMenu';
 import { useSeriesContextMenu } from '../../hooks/useSeriesContextMenu';
 import SearchBar from '../../components/SearchBar';
+import { useCoverVersion } from '../../services/coverVersion';
 import TabHeader from '../../components/TabHeader';
 import { useGridColumns } from '../../hooks/useGridColumns';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -25,6 +26,8 @@ import { Ionicons } from '@expo/vector-icons';
 
 export default function HomeScreen() {
   const router = useRouter();
+  // Re-render Continue Reading covers after an upload (URLs carry per-series tokens).
+  useCoverVersion();
   const { colors } = useTheme();
   const { numColumns, cardWidth } = useGridColumns();
   const { ctx: ctxMenu, openMenu, closeMenu, openDetail } = useSeriesContextMenu();
@@ -139,6 +142,7 @@ export default function HomeScreen() {
         onChangeText={setSearchInput}
         placeholder="Search your whole library…"
       />
+      <View style={{ height: Spacing.md }} />
 
       {searchQuery ? (
         <>
@@ -178,6 +182,7 @@ export default function HomeScreen() {
             <View style={{ marginHorizontal: Spacing.base }}>
               <ContinueSection
                 title="Continue Reading"
+                variant="tall"
                 items={readingItems}
                 onPressItem={(item) => router.push(`/series/${item.id}`)}
                 onContextMenu={(item, x, y) => openMenu(Number(item.id), item.title, x, y, 'kavita')}
@@ -188,6 +193,8 @@ export default function HomeScreen() {
             <View style={{ marginHorizontal: Spacing.base }}>
               <ContinueSection
                 title="Continue Listening"
+                variant="tall"
+                coverAspect={1}
                 items={listeningItems}
                 onPressItem={(item) => router.push(`/audiobook/${item.id}`)}
                 onContextMenu={(item, x, y) => openMenu(item.id, item.title, x, y, 'abs')}

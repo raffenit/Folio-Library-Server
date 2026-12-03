@@ -5,6 +5,8 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { kavitaAPI, BookTocEntry, ChapterInfo } from '../../services/kavitaAPI';
 import { storage } from '../../services/storage';
+import { goBack } from '../../services/navigation';
+import { isKavitaSentinel, realNumber } from '../../services/kavitaSentinels';
 
 // Profile-scoped storage key for EPUB font size
 const BASE_STORAGE_KEY_FONT_SIZE = 'folio_epub_font_size';
@@ -260,7 +262,7 @@ export default function EpubReaderScreen() {
   const { colors, fontFamily, activeCustomFontId, customFonts } = useTheme();
   const styles = makeStyles(colors);
   const Colors = colors;
-  const params = useLocalSearchParams<{ chapterId: string; title: string; page?: string }>();
+  const params = useLocalSearchParams<{ chapterId: string; title: string; seriesId?: string; page?: string }>();
   const chapterId = Number(params.chapterId);
   const router = useRouter();
 
@@ -365,10 +367,11 @@ export default function EpubReaderScreen() {
         chapterInfoRef.current = info;
         setTotalPages(bookInfo?.pages || info.pages || 0);
         setToc(tocData);
-        const chapterName = bookInfo?.chapterTitle || info.chapterTitle;
+        const rawName = bookInfo?.chapterTitle || info.chapterTitle;
+        const chapterName = rawName && !isKavitaSentinel(rawName) ? rawName : null;
         const rawNum = bookInfo?.chapterNumber || info.chapterNumber;
         // Kavita reports -100000 for unnumbered files — don't show it as "Ch. -100000"
-        const chapterNum = rawNum != null && Number(rawNum) > 0 ? String(rawNum) : null;
+        const chapterNum = realNumber(rawNum) != null ? String(realNumber(rawNum)) : null;
         if (chapterName || chapterNum) {
           setChapterTitle([chapterNum && !chapterName?.includes(chapterNum) ? `Ch. ${chapterNum}` : null, chapterName]
             .filter(Boolean).join(' — '));
@@ -501,7 +504,7 @@ export default function EpubReaderScreen() {
             if (chapterInfoRef.current) {
               kavitaAPI.saveReadingProgress(chapterInfoRef.current, currentPage);
             }
-            router.back();
+            goBack(router, params.seriesId ? `/series/${params.seriesId}` : '/(tabs)/ebooks');
           }}>
             <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
