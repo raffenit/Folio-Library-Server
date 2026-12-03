@@ -99,7 +99,7 @@ Folio/
 │   ├── Dockerfile           # Main app container
 │   └── Dockerfile.deploy    # Deploy webhook container
 ├── docker-compose.yml       # Main app orchestration
-├── docker-compose.deploy.yml # Deploy webhook orchestration
+├── deploy/                  # Auto-deploy timer (folio-autodeploy.sh, install-autodeploy.sh)
 └── nginx.conf               # Nginx config (fallback)
 ```
 
@@ -117,12 +117,22 @@ The proxy:
 - Handles authentication token injection
 - Runs on port 3000 alongside the main app
 
-### Auto-Deploy Webhook + Cloud Sync (Optional)
+### Auto-Deploy
 
-The deploy webhook server (`docker-compose.deploy.yml`) provides two features:
+A systemd timer on the server checks GitHub every 5 minutes. When `main` has moved, it fast-forwards the checkout and rebuilds the `folio` and `webhook-server` containers. Nothing is exposed to the internet.
 
-1. **Auto-Deploy** — Automatically redeploy the app when you push to GitHub
-2. **Cloud Sync** — Sync profiles across all your devices (web, mobile, tablet)
+One-time install on the server, from the stack checkout:
+```bash
+sudo deploy/install-autodeploy.sh        # optional interval argument, e.g. 2min
+journalctl -u folio-autodeploy -f        # watch deploys
+sudo systemctl start folio-autodeploy    # deploy now instead of waiting
+```
+
+`deploy/folio-autodeploy.sh` fetches over public HTTPS, so no SSH keys are needed, and runs git as the checkout's owner. It skips the deploy if the checkout is on another branch, has uncommitted changes to tracked files, or has local commits. A failed build is retried on the next run.
+
+### Cloud Sync (Optional)
+
+The webhook server (`webhook-server` in `docker-compose.yml`) syncs profiles and settings across devices.
 
 #### Setup
 
@@ -140,26 +150,9 @@ The deploy webhook server (`docker-compose.deploy.yml`) provides two features:
    PUBLIC_SERVER_URL=http://YOUR_SERVER_IP:9000
    ```
 
-3. **Create data directory:**
-   ```bash
-   mkdir -p /home/jewelshadow/Documents/Projects/Folio/data
-   ```
-
-4. **Start the webhook + sync server:**
-   ```bash
-   docker-compose -f docker-compose.deploy.yml up -d --build
-   ```
-
 **Security note:** The `.env` file is in `.gitignore` and will not be committed. Keep your secrets private!
 
-#### Feature 1: Auto-Deploy Webhook
-
-Add a GitHub webhook to enable auto-deployment:
-- **URL**: `http://YOUR_SERVER_IP:9000/deploy`
-- **Secret**: Same as `DEPLOY_SECRET`
-- **Events**: Push to main branch
-
-#### Feature 2: Profile Cloud Sync
+#### Profile Cloud Sync
 
 Sync profiles (and their settings) across all devices:
 
