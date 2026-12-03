@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { storage } from '../services/storage';
-import { credentials } from '../config/credentials';
+import { credentials, STORAGE_KEYS } from '../config/credentials';
 import { autoBackup } from '../services/backup';
 import { Platform } from 'react-native';
 
@@ -198,7 +198,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     try {
       // Get global server credentials to sync across devices
       const [kavitaUrl, kavitaKey, absUrl, absToken, activeServerType,
-             kavitaUser, kavitaPass, absUser, absPass] = await Promise.all([
+             kavitaUser, kavitaPass, absUser, absPass, googleBooksKey] = await Promise.all([
         storage.getItem('folio_kavita_server_url'),
         storage.getItem('folio_kavita_api_key'),
         storage.getItem('folio_abs_server_url'),
@@ -208,6 +208,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         storage.getItem('folio_kavita_password'),
         storage.getItem('folio_abs_username'),
         storage.getItem('folio_abs_password'),
+        storage.getItem(STORAGE_KEYS.GOOGLE_BOOKS.API_KEY),
       ]);
 
       const payload = {
@@ -219,6 +220,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
           kavita: { url: kavitaUrl, apiKey: kavitaKey, username: kavitaUser, password: kavitaPass },
           abs: { url: absUrl, apiKey: absToken, username: absUser, password: absPass },
           activeServerType,
+          googleBooks: { apiKey: googleBooksKey },
         },
       };
       
@@ -291,6 +293,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
           if (serverConfig.abs?.username) await storage.setItem('folio_abs_username', serverConfig.abs.username);
           if (serverConfig.abs?.password) await storage.setItem('folio_abs_password', serverConfig.abs.password);
           if (serverConfig.activeServerType) await storage.setItem('folio_active_server_type', serverConfig.activeServerType);
+          if (serverConfig.googleBooks?.apiKey) await storage.setItem(STORAGE_KEYS.GOOGLE_BOOKS.API_KEY, serverConfig.googleBooks.apiKey);
         }
 
         setLastSyncTime(Date.now());
