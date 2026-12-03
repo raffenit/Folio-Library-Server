@@ -1546,7 +1546,7 @@ class KavitaAPI {
     const response = await fetch('/cover-proxy', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ seriesId, imageUrl, token: this.jwtToken }),
+      body: JSON.stringify({ seriesId, imageUrl, token: this.jwtToken, apiKey: this.apiKey }),
     });
     const json = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
     if (!json.ok && json.status !== 200) {
