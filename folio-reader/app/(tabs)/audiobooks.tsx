@@ -805,6 +805,10 @@ export default function AudiobooksScreen() {
           if (selectedLibraryId) fetchItems(selectedLibraryId, 0, true);
         }}
         onAdded={() => {
+          // Renamed: the old name no longer exists, so drop it from the filter.
+          const id = chipMenu.itemId;
+          if (chipMenu.itemType === 'genre') setSelectedGenreIds(prev => prev.filter(x => x !== id));
+          else setSelectedTagIds(prev => prev.filter(x => x !== id));
           closeChipMenu();
           if (selectedLibraryId) fetchItems(selectedLibraryId, 0, true);
         }}
