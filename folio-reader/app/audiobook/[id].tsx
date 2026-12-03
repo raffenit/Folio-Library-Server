@@ -19,6 +19,7 @@ import { MetadataSearchModal } from '@/components/modals/MetadataSearchModal';
 import { MarkdownText } from '@/components/MarkdownText';
 import { startReadingSession, endReadingSession } from '@/services/stats';
 import { proxyUrl } from '@/config/proxy';
+import { bumpCoverVersion } from '@/services/coverVersion';
 import { credentials } from '@/config/credentials';
 
 import Slider from '@react-native-community/slider';
@@ -800,6 +801,7 @@ function ABSCoverPickerModal({ visible, itemId, title, onClose, onSaved }: any) 
       await absAPI.updateCoverUrl(itemId, url);
       // Give ABS a moment
       await new Promise(r => setTimeout(r, 1000));
+      bumpCoverVersion();
       onSaved();
       onClose();
     } catch (e: any) {

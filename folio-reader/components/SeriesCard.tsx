@@ -14,6 +14,7 @@ import { Typography, Spacing, Radius } from '../constants/theme';
 import { useTheme } from '../contexts/ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
 import { useGridColumns } from '../hooks/useGridColumns';
+import { useCoverVersion } from '../services/coverVersion';
 
 interface Props {
   series: LibraryItem;
@@ -35,6 +36,7 @@ function getFormatIcon(format: number): string {
 
 export const SeriesCard = React.memo(function SeriesCard({ series, onPress, onContextMenu, style, cardWidth, coverVersion }: Props) {
   const { colors } = useTheme();
+  const coverEpoch = useCoverVersion();
   const progress = (series.progress || 0) * 100;
 
   // Handle both LibraryItem (title) and raw Kavita Series (localizedName overrides scanner name)
@@ -50,8 +52,10 @@ export const SeriesCard = React.memo(function SeriesCard({ series, onPress, onCo
     const baseUrl = provider.getCoverUrl(series.id, !!coverVersion);
 
     // Use &v= since getCoverUrl already has ?seriesId=...&apiKey=...&t=...
-    return coverVersion ? `${baseUrl}&v=${coverVersion}` : baseUrl;
-  }, [provider, series.id, coverVersion]);
+    // &cv= is the global epoch bumped on any cover upload — busts browser cache
+    // even when the per-card coverVersion prop was never wired up.
+    return `${baseUrl}&cv=${coverEpoch}${coverVersion ? `&v=${coverVersion}` : ''}`;
+  }, [provider, series.id, coverVersion, coverEpoch]);
   // Stable source object — a fresh {uri} literal each render makes the
   // web Image re-fetch the cover on every card re-render.
   const coverSource = useMemo(() => ({ uri: coverUrl }), [coverUrl]);
@@ -135,6 +139,7 @@ export const SeriesCard = React.memo(function SeriesCard({ series, onPress, onCo
 
 export const SeriesCardLarge = React.memo(function SeriesCardLarge({ series, onPress, onContextMenu, coverVersion }: Props) {
   const { colors } = useTheme();
+  const coverEpoch = useCoverVersion();
   const progress = (series.progress || 0) * 100;
   const isAbs = series.provider === 'abs' || series.mediaType === 'audiobook';
   const realId = series.id;
@@ -151,8 +156,8 @@ export const SeriesCardLarge = React.memo(function SeriesCardLarge({ series, onP
     const baseUrl = provider.getCoverUrl(realId, !!coverVersion);
 
     // Use &v= since getCoverUrl already has ?seriesId=...&apiKey=...&t=...
-    return coverVersion ? `${baseUrl}&v=${coverVersion}` : baseUrl;
-  }, [provider, realId, coverVersion]);
+    return `${baseUrl}&cv=${coverEpoch}${coverVersion ? `&v=${coverVersion}` : ''}`;
+  }, [provider, realId, coverVersion, coverEpoch]);
   const coverSource = useMemo(() => ({ uri: coverUrl }), [coverUrl]);
   const containerRef = useRef<View>(null);
 

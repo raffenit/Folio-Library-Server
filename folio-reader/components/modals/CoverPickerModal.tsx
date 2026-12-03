@@ -18,6 +18,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { Typography, Spacing, Radius } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { makeStyles } from './modalStyles';
+import { bumpCoverVersion } from '@/services/coverVersion';
 
 interface CoverPickerProps {
   visible: boolean;
@@ -126,6 +127,7 @@ export function CoverPickerModal({
       console.log('[CoverPicker] Upload complete, waiting for server processing...');
       await new Promise(r => setTimeout(r, 3000));
       console.log('[CoverPicker] Delay complete, notifying parent to refresh');
+      bumpCoverVersion();
       onSaved();
       onClose();
     } catch (e: any) {

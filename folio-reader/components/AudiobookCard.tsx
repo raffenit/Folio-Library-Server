@@ -6,6 +6,7 @@ import { LibraryItem } from '../services/LibraryProvider';
 import { useTheme } from '../contexts/ThemeContext';
 import { Typography, Spacing, Radius } from '../constants/theme';
 import { StyleSheet } from 'react-native';
+import { useCoverVersion } from '../services/coverVersion';
 
 interface AudiobookCardProps {
   item: LibraryItem;
@@ -20,7 +21,9 @@ export function AudiobookCard({ item, onPress, onPlay, isPlaying, cardWidth, onC
   const { colors } = useTheme();
   const progressPct = item.progress ? Math.round(item.progress * 100) : 0;
   const provider = LibraryFactory.getProvider('abs');
-  const coverUri = (provider as any).getCoverUrl?.(item.id) || '';
+  const coverEpoch = useCoverVersion();
+  const baseCoverUri = (provider as any).getCoverUrl?.(item.id) || '';
+  const coverUri = baseCoverUri ? `${baseCoverUri}&cv=${coverEpoch}` : '';
   const coverSource = React.useMemo(() => ({ uri: coverUri }), [coverUri]);
   const cardRef = React.useRef<View>(null);
 
