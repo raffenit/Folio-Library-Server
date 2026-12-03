@@ -692,23 +692,23 @@ export default function EbooksScreen() {
     // The three groups are independent — fetch them concurrently instead of
     // serializing three full filterWithSeries fan-outs on every reload.
     const [fetchedGenres, fetchedTags, fetchedCollections] = await Promise.all([
-      (async (): Promise<Genre[]> => {
+      (async (): Promise<Genre[] | null> => {
         try {
-          const allGenres = await kavitaAPI.getGenres(selectedLibraryId ?? undefined);
+          const allGenres = await kavitaAPI.getGenres(selectedLibraryId ?? undefined, { throwOnError: true });
           if (isLatest()) setGenres(allGenres);
           return allGenres;
-        } catch { return []; }
+        } catch { return null; }
       })(),
-      (async (): Promise<Tag[]> => {
+      (async (): Promise<Tag[] | null> => {
         try {
-          const allTags = await kavitaAPI.getTags(selectedLibraryId ?? undefined);
+          const allTags = await kavitaAPI.getTags(selectedLibraryId ?? undefined, { throwOnError: true });
           if (isLatest()) setTags(allTags);
           return allTags;
-        } catch { return []; }
+        } catch { return null; }
       })(),
-      (async (): Promise<Collection[]> => {
+      (async (): Promise<Collection[] | null> => {
         try {
-          const allCollections = await kavitaAPI.getCollections();
+          const allCollections = await kavitaAPI.getCollections({ throwOnError: true });
           if (!selectedLibraryId) {
             if (isLatest()) setCollections(allCollections);
             return allCollections;
@@ -722,7 +722,7 @@ export default function EbooksScreen() {
           );
           if (isLatest()) setCollections(collectionsWithSeries);
           return collectionsWithSeries;
-        } catch { return []; }
+        } catch { return null; }
       })(),
     ]);
 
@@ -733,13 +733,15 @@ export default function EbooksScreen() {
       return;
     }
 
-    // Update cache (use current libraries from state)
+    // Update cache (use current libraries from state). Sections that failed
+    // keep their previous cached values so a transient outage can't wipe chips.
+    const prevCache = metadataCacheRef.current;
     const newCache = {
       libraryId: selectedLibraryId,
       libraries: libraries.length > 0 ? libraries : [],
-      genres: fetchedGenres,
-      tags: fetchedTags,
-      collections: fetchedCollections,
+      genres: fetchedGenres ?? prevCache?.genres ?? [],
+      tags: fetchedTags ?? prevCache?.tags ?? [],
+      collections: fetchedCollections ?? prevCache?.collections ?? [],
       timestamp: now,
     };
     metadataCacheRef.current = newCache;

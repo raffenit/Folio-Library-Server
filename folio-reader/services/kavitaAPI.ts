@@ -1166,11 +1166,12 @@ class KavitaAPI {
 
   // ── Collections ─────────────────────────────────────────────────────────────
 
-  async getCollections(): Promise<Collection[]> {
+  async getCollections(opts?: { throwOnError?: boolean }): Promise<Collection[]> {
     try {
       const response = await this.client.get('/api/Collection');
       return Array.isArray(response.data) ? response.data : [];
-    } catch {
+    } catch (e) {
+      if (opts?.throwOnError) throw e;
       return [];
     }
   }
@@ -1199,44 +1200,50 @@ class KavitaAPI {
 
   // ── Metadata — genres & tags ─────────────────────────────────────────────────
 
-  async getGenres(libraryId?: number): Promise<Genre[]> {
+  async getGenres(libraryId?: number, opts?: { throwOnError?: boolean }): Promise<Genre[]> {
     const endpoints = ['/api/Metadata/genres', '/api/metadata/genres'];
+    let sawResponse = false;
+    let lastData: Genre[] = [];
     for (const endpoint of endpoints) {
-      try {
-        const params = libraryId ? { libraryIds: libraryId } : {};
-        const response = await this.client.get(endpoint, { params });
-        const data = this.extractArray(response.data);
-        if (data.length > 0) return data;
-      } catch {}
-      // Try alternate param name
-      try {
-        const params = libraryId ? { libraryId } : {};
-        const response = await this.client.get(endpoint, { params });
-        const data = this.extractArray(response.data);
-        if (data.length > 0) return data;
-      } catch {}
+      // Try alternate param names
+      for (const paramKey of ['libraryIds', 'libraryId'] as const) {
+        try {
+          const params = libraryId ? { [paramKey]: libraryId } : {};
+          const response = await this.client.get(endpoint, { params });
+          const data = this.extractArray(response.data);
+          sawResponse = true;
+          if (data.length > 0) return data;
+          lastData = data;
+        } catch {}
+      }
     }
-    return [];
+    if (!sawResponse && opts?.throwOnError) {
+      throw new Error('All genre metadata endpoints failed');
+    }
+    return lastData;
   }
 
-  async getTags(libraryId?: number): Promise<Tag[]> {
+  async getTags(libraryId?: number, opts?: { throwOnError?: boolean }): Promise<Tag[]> {
     const endpoints = ['/api/Metadata/tags', '/api/metadata/tags'];
+    let sawResponse = false;
+    let lastData: Tag[] = [];
     for (const endpoint of endpoints) {
-      try {
-        const params = libraryId ? { libraryIds: libraryId } : {};
-        const response = await this.client.get(endpoint, { params });
-        const data = this.extractArray(response.data);
-        if (data.length > 0) return data;
-      } catch {}
-      // Try alternate param name
-      try {
-        const params = libraryId ? { libraryId } : {};
-        const response = await this.client.get(endpoint, { params });
-        const data = this.extractArray(response.data);
-        if (data.length > 0) return data;
-      } catch {}
+      // Try alternate param names
+      for (const paramKey of ['libraryIds', 'libraryId'] as const) {
+        try {
+          const params = libraryId ? { [paramKey]: libraryId } : {};
+          const response = await this.client.get(endpoint, { params });
+          const data = this.extractArray(response.data);
+          sawResponse = true;
+          if (data.length > 0) return data;
+          lastData = data;
+        } catch {}
+      }
     }
-    return [];
+    if (!sawResponse && opts?.throwOnError) {
+      throw new Error('All tag metadata endpoints failed');
+    }
+    return lastData;
   }
 
   async removeGenreFromAllSeries(genreId: number, onProgress?: (done: number, total: number) => void): Promise<void> {
