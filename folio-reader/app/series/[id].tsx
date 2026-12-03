@@ -62,10 +62,32 @@ export function chapterLabel(chapter: LibraryChapter): string {
   const range = chapter.range?.trim();
   if (range) return `Chapters ${range}`;
   const num = Number(chapter.number);
-  if (chapter.number != null && String(chapter.number).trim() !== '' && !Number.isNaN(num)) {
+  if (chapter.number != null && String(chapter.number).trim() !== '' && !Number.isNaN(num) && num > 0) {
     return `Chapter ${num}`;
   }
   return 'Chapter';
+}
+
+/** Display label for a chapter's size — word count for reflowable formats
+ *  (Kavita's EPUB/MOBI page counts are word-estimates, not real pagination). */
+function chapterSizeLabel(chapter: LibraryChapter): string | null {
+  const reflowable = chapter.format === 3 || chapter.format === 9; // Epub / AZW3-MOBI
+  const wc = chapter.wordCount ?? 0;
+  if (reflowable && wc > 0) {
+    return wc >= 1000 ? `~${Math.round(wc / 1000)}k words` : `${wc} words`;
+  }
+  return chapter.pages > 0 ? `${chapter.pages} pages` : null;
+}
+
+/** Volume header text — null when the volume is an unnumbered Kavita special
+ *  (name/number of -100000 means "loose files", not a real volume). */
+function volumeLabel(volume: LibraryVolume): string | null {
+  const name = volume.name?.trim();
+  // "-100000" (or any bare negative number) is Kavita's "loose files" sentinel
+  const nameIsSentinel = !name || /^-\d+(\.\d+)?$/.test(name);
+  if (name && !nameIsSentinel) return name;
+  const n = Number(volume.number);
+  return Number.isFinite(n) && n > 0 ? `Volume ${n}` : null;
 }
 
 /** Pick first unfinished chapter, or last one if all done. */
@@ -596,10 +618,12 @@ export default function SeriesDetailScreen() {
                 Number(a.volume.number) - Number(b.volume.number)
               );
 
-              return sortedVolumes.map(({ volume, chapters: volumeChapters }) => (
+              return sortedVolumes.map(({ volume, chapters: volumeChapters }) => {
+                const volLabel = volumeLabel(volume);
+                return (
                 <View key={volume.id}>
-                  {/* Volume Header - show if multiple volumes or volume has a name */}
-                  {(sortedVolumes.length > 1 || volume.name) && (
+                  {/* Volume Header - only for real volume names/numbers */}
+                  {volLabel && (
                     <View style={{ 
                       backgroundColor: colors.surface, 
                       paddingVertical: Spacing.sm,
@@ -615,7 +639,7 @@ export default function SeriesDetailScreen() {
                         fontWeight: Typography.semibold,
                         color: colors.textPrimary,
                       }}>
-                        {volume.name || `Volume ${volume.number}`}
+                        {volLabel}
                       </Text>
                     </View>
                   )}
@@ -623,6 +647,7 @@ export default function SeriesDetailScreen() {
                   {volumeChapters.map(({ chapter, volume: chVolume }) => {
                     const chProgress = chapter.pages > 0 ? (chapter.pagesRead / chapter.pages) * 100 : 0;
                     const chLabel = chapterLabel(chapter);
+                    const chSize = chapterSizeLabel(chapter);
 
                     return (
                       <TouchableOpacity
@@ -634,8 +659,8 @@ export default function SeriesDetailScreen() {
                         <View style={styles.chapterLeft}>
                           <Text style={styles.chapterNum}>{chLabel}</Text>
                           <View style={styles.chapterMeta}>
-                            {chapter.pages > 0 && (
-                              <Text style={styles.chapterPages}>{chapter.pages} pages</Text>
+                            {chSize && (
+                              <Text style={styles.chapterPages}>{chSize}</Text>
                             )}
                           </View>
                         </View>
@@ -657,7 +682,8 @@ export default function SeriesDetailScreen() {
                     );
                   })}
                 </View>
-              ));
+                );
+              });
             })()
           )}
         </View>

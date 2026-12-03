@@ -366,7 +366,9 @@ export default function EpubReaderScreen() {
         setTotalPages(bookInfo?.pages || info.pages || 0);
         setToc(tocData);
         const chapterName = bookInfo?.chapterTitle || info.chapterTitle;
-        const chapterNum = bookInfo?.chapterNumber || info.chapterNumber;
+        const rawNum = bookInfo?.chapterNumber || info.chapterNumber;
+        // Kavita reports -100000 for unnumbered files — don't show it as "Ch. -100000"
+        const chapterNum = rawNum != null && Number(rawNum) > 0 ? String(rawNum) : null;
         if (chapterName || chapterNum) {
           setChapterTitle([chapterNum && !chapterName?.includes(chapterNum) ? `Ch. ${chapterNum}` : null, chapterName]
             .filter(Boolean).join(' — '));
@@ -602,10 +604,10 @@ export default function EpubReaderScreen() {
               <Text style={{ color: colors.textSecondary, fontSize: 11, marginBottom: 2 }}>
                 Page {visualPage + 1} of {totalVisualPages}
               </Text>
-              <Text style={{ color: colors.textPrimary, fontWeight: 'bold', fontSize: 13 }}>
-                {totalPages > 0
-                  ? `Chapter ${currentPage + 1} of ${totalPages}`
-                  : `Section ${currentPage + 1}`}
+              <Text style={{ color: colors.textPrimary, fontWeight: 'bold', fontSize: 13 }} numberOfLines={1}>
+                {currentSectionTitle ?? (totalPages > 0
+                  ? `Section ${currentPage + 1} of ${totalPages}`
+                  : `Section ${currentPage + 1}`)}
               </Text>
             </TouchableOpacity>
 

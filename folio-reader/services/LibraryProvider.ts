@@ -48,6 +48,8 @@ export interface LibraryChapter {
   sortOrder?: number;
   minNumber?: number;
   maxNumber?: number;
+  /** Word count for reflowable formats where `pages` is only an estimate */
+  wordCount?: number;
 }
 
 export interface LibrarySeriesDetail {

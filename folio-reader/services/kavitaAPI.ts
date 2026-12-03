@@ -85,6 +85,8 @@ export interface Chapter {
   sortOrder?: number;
   minNumber?: number;
   maxNumber?: number;
+  /** Word count reported by the scanner; EPUB/MOBI page counts are estimates */
+  wordCount?: number;
 }
 
 export interface ChapterFile {

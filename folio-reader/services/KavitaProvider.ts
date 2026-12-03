@@ -109,6 +109,7 @@ export class KavitaProvider implements LibraryProvider {
           sortOrder: c.sortOrder,
           minNumber: c.minNumber,
           maxNumber: c.maxNumber,
+          wordCount: c.wordCount,
         }))
       }))
     };
