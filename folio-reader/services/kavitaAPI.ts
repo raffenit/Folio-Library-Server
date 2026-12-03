@@ -1261,6 +1261,54 @@ class KavitaAPI {
     }
   }
 
+  /**
+   * Rename a genre on every series that has it. Kavita matches genres by
+   * title, not id — sending the old id with a new title creates a NEW genre,
+   * so the entry is replaced with { id: 0, title: newTitle } and the emptied
+   * old genre drops out of /api/Metadata/genres on its own.
+   */
+  async renameGenreEverywhere(genreId: number, newTitle: string, onProgress?: (done: number, total: number) => void): Promise<void> {
+    await this.renameMetadataOnAllSeries('genres', KavitaAPI.FIELD_GENRES, [genreId], 'genres', genreId, newTitle, onProgress);
+  }
+
+  /** Same as renameGenreEverywhere but for tags. */
+  async renameTagEverywhere(tagId: number, newTitle: string, onProgress?: (done: number, total: number) => void): Promise<void> {
+    await this.renameMetadataOnAllSeries('tags', KavitaAPI.FIELD_TAGS, [tagId], 'tags', tagId, newTitle, onProgress);
+  }
+
+  private async renameMetadataOnAllSeries(
+    metaKey: 'genres' | 'tags',
+    field: number,
+    ids: number[],
+    legacyKey: 'genres' | 'tags',
+    entityId: number,
+    newTitle: string,
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<void> {
+    const allSeries = await this.getAllSeriesByMetadataIds(field, ids, legacyKey);
+    const trimmed = newTitle.trim();
+    if (!trimmed) return;
+    for (let i = 0; i < allSeries.length; i++) {
+      const meta = await this.getSeriesMetadata(allSeries[i].id);
+      if (!meta) continue;
+      const items: { id: number; title: string }[] = (meta as any)[metaKey] ?? [];
+      if (!items.some(item => item.id === entityId)) continue;
+      const mapped = items.map(item =>
+        item.id === entityId ? { id: 0, title: trimmed } : item
+      );
+      // Dedupe by title — a series may already carry the new name.
+      const seen = new Set<string>();
+      const deduped = mapped.filter(item => {
+        const key = (item.title ?? '').toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      await this.updateSeriesMetadata({ ...meta, [metaKey]: deduped });
+      onProgress?.(i + 1, allSeries.length);
+    }
+  }
+
   /** Fetch every series carrying a genre, across all pages. Throws if the API is unreachable. */
   private async getAllSeriesByGenre(genreId: number): Promise<Series[]> {
     return this.getAllSeriesByMetadataIds(KavitaAPI.FIELD_GENRES, [genreId], 'genres');

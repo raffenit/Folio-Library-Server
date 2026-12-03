@@ -52,11 +52,12 @@ export default function GenreTagContextMenu({
 }: Props) {
   const { width, height } = useWindowDimensions();
   const { colors } = useTheme();
-  const [mode, setMode] = useState<'menu' | 'confirm-remove' | 'add-select' | 'working' | 'done'>('menu');
+  const [mode, setMode] = useState<'menu' | 'confirm-remove' | 'add-select' | 'rename' | 'working' | 'done'>('menu');
   const [working, setWorking] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [renameText, setRenameText] = useState('');
   const [selectedSeriesIds, setSelectedSeriesIds] = useState<Set<number>>(new Set());
 
   // Server-side search while picking series — allSeries only holds the
@@ -80,6 +81,7 @@ export default function GenreTagContextMenu({
     setProgress(null);
     setError('');
     setSearchQuery('');
+    setRenameText('');
     setSelectedSeriesIds(new Set());
     onClose();
   }
@@ -113,6 +115,34 @@ export default function GenreTagContextMenu({
     } catch (e: any) {
       setError(e?.message ?? 'Something went wrong');
       setMode('confirm-remove');
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function runRename() {
+    if (itemId == null || !itemType) return;
+    const trimmed = renameText.trim();
+    if (!trimmed || trimmed === itemTitle) { setMode('menu'); return; }
+    setMode('working');
+    setWorking(true);
+    setError('');
+    setProgress({ done: 0, total: 0 });
+    try {
+      const onProgress = (d: number, t: number) => setProgress({ done: d, total: t });
+      if (itemType === 'genre') {
+        await kavitaAPI.renameGenreEverywhere(itemId, trimmed, onProgress);
+      } else if (itemType === 'tag') {
+        await kavitaAPI.renameTagEverywhere(itemId, trimmed, onProgress);
+      } else {
+        setMode('menu');
+        return;
+      }
+      setMode('done');
+      setTimeout(() => { onAdded?.(); handleClose(); }, 1000);
+    } catch (e: any) {
+      setError(e?.message ?? 'Something went wrong');
+      setMode('rename');
     } finally {
       setWorking(false);
     }
@@ -171,6 +201,12 @@ export default function GenreTagContextMenu({
         {/* Main Menu */}
         {mode === 'menu' && (
           <View>
+            {(itemType === 'genre' || itemType === 'tag') && (
+              <TouchableOpacity style={styles.actionRow} onPress={() => { setRenameText(itemTitle); setMode('rename'); }} activeOpacity={0.75}>
+                <Ionicons name="create-outline" size={16} color={colors.accent} />
+                <Text style={[styles.actionText, { color: colors.accent }]}>Rename</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity style={styles.actionRow} onPress={() => setMode('add-select')} activeOpacity={0.75}>
               <Ionicons name="add-circle-outline" size={16} color={colors.accent} />
               <Text style={[styles.actionText, { color: colors.accent }]}>Add to other series</Text>
@@ -179,6 +215,43 @@ export default function GenreTagContextMenu({
               <Ionicons name="trash-outline" size={16} color={colors.error} />
               <Text style={[styles.actionText, { color: colors.error }]}>Remove from all series</Text>
             </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Rename */}
+        {mode === 'rename' && (
+          <View style={styles.confirmArea}>
+            <Text style={[styles.confirmText, { color: colors.textPrimary }]}>
+              Rename "{itemTitle}" on every series that has it:
+            </Text>
+            <TextInput
+              style={[styles.searchInput, {
+                backgroundColor: colors.background,
+                color: colors.textPrimary,
+                borderColor: colors.border
+              }]}
+              value={renameText}
+              onChangeText={setRenameText}
+              placeholder="New name…"
+              placeholderTextColor={colors.textMuted}
+              autoFocus
+              onSubmitEditing={runRename}
+            />
+            <View style={styles.confirmButtons}>
+              <TouchableOpacity style={[styles.cancelBtn, { borderColor: colors.border }]} onPress={() => setMode('menu')}>
+                <Text style={[styles.cancelBtnText, { color: colors.textSecondary }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.deleteBtn, {
+                  backgroundColor: renameText.trim() && renameText.trim() !== itemTitle ? colors.accent : colors.border,
+                  opacity: renameText.trim() && renameText.trim() !== itemTitle ? 1 : 0.5
+                }]}
+                onPress={runRename}
+                disabled={!renameText.trim() || renameText.trim() === itemTitle}
+              >
+                <Text style={styles.deleteBtnText}>Rename</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
 

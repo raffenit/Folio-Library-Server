@@ -66,6 +66,7 @@ interface Props {
   position: ContextMenuPosition;
   onClose: () => void;
   onOpenDetail?: () => void;
+  onRenamed?: (newName: string) => void;
   provider?: 'kavita' | 'abs' | null;
 }
 
@@ -83,7 +84,7 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
 }
 
 export default function SeriesContextMenu({
-  visible, seriesId, seriesName, position, onClose, onOpenDetail, provider,
+  visible, seriesId, seriesName, position, onClose, onOpenDetail, onRenamed, provider,
 }: Props) {
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
@@ -102,6 +103,10 @@ export default function SeriesContextMenu({
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [recentItems, setRecentItems] = useState<RecentItems>({ genres: [], tags: [], collections: [] });
+  const [renaming, setRenaming] = useState(false);
+  const [renameText, setRenameText] = useState('');
+  const [renameSaving, setRenameSaving] = useState(false);
+  const [renameError, setRenameError] = useState('');
 
   useEffect(() => {
     if (visible && seriesId != null) {
@@ -109,6 +114,9 @@ export default function SeriesContextMenu({
       setSearch('');
       setSaved(false);
       setSaveError('');
+      setRenaming(false);
+      setRenameText('');
+      setRenameError('');
       loadData();
       // Load recent items
       getRecentItems().then(setRecentItems);
@@ -187,6 +195,25 @@ export default function SeriesContextMenu({
     if (!wasSelected) {
       addRecentItem('collections', collId);
       setRecentItems(prev => ({ ...prev, collections: [collId, ...prev.collections.filter(id => id !== collId)].slice(0, MAX_RECENT_ITEMS) }));
+    }
+  }
+
+  async function saveRename() {
+    const trimmed = renameText.trim();
+    if (!trimmed || numericSeriesId == null) return;
+    setRenameSaving(true);
+    setRenameError('');
+    try {
+      // localizedName is Kavita's user-editable display override — `name`
+      // itself is scanner-controlled and must not be rewritten.
+      await kavitaAPI.updateSeries({ id: numericSeriesId, localizedName: trimmed });
+      onRenamed?.(trimmed);
+      onClose();
+    } catch (e: any) {
+      setRenameError(e?.response?.data?.title ?? e?.message ?? 'Rename failed');
+      console.error('Series rename failed', e);
+    } finally {
+      setRenameSaving(false);
     }
   }
 
@@ -273,6 +300,53 @@ export default function SeriesContextMenu({
           </TouchableOpacity>
         )}
 
+        {provider !== 'abs' && (
+          <TouchableOpacity
+            style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border }}
+            onPress={() => { setRenameText(seriesName); setRenaming(true); setRenameError(''); }}
+          >
+            <Ionicons name="create-outline" size={16} color={colors.accent} />
+            <Text style={{ fontSize: Typography.sm, color: colors.accent, fontWeight: Typography.medium }}>Rename</Text>
+          </TouchableOpacity>
+        )}
+
+        {renaming ? (
+          <View style={{ padding: Spacing.md, gap: Spacing.sm }}>
+            <Text style={{ fontSize: Typography.sm, color: colors.textPrimary }}>
+              Rename series:
+            </Text>
+            <TextInput
+              style={{ backgroundColor: colors.background, borderRadius: Radius.sm, borderWidth: 1, borderColor: colors.border, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, fontSize: Typography.sm, color: colors.textPrimary }}
+              value={renameText}
+              onChangeText={setRenameText}
+              placeholder="Series name…"
+              placeholderTextColor={colors.textMuted}
+              autoFocus
+              onSubmitEditing={saveRename}
+            />
+            {renameError ? <Text style={{ fontSize: 11, color: colors.error, textAlign: 'center' }}>{renameError}</Text> : null}
+            <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
+              <TouchableOpacity
+                style={{ flex: 1, paddingVertical: Spacing.sm, borderRadius: Radius.md, borderWidth: 1, borderColor: colors.border, alignItems: 'center' }}
+                onPress={() => setRenaming(false)}
+              >
+                <Text style={{ fontSize: Typography.sm, color: colors.textSecondary }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.accent, borderRadius: Radius.md, paddingVertical: Spacing.sm, alignItems: 'center', justifyContent: 'center', gap: Spacing.xs, opacity: renameSaving || !renameText.trim() ? 0.6 : 1 }}
+                onPress={saveRename}
+                disabled={renameSaving || !renameText.trim()}
+              >
+                {renameSaving ? (
+                  <ActivityIndicator size="small" color={colors.textOnAccent} />
+                ) : (
+                  <Text style={{ fontSize: Typography.sm, fontWeight: Typography.bold, color: colors.textOnAccent }}>Rename</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+        <>
         {/* Tabs */}
         <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border }}>
           {(['genres', 'tags', 'collections'] as const).map(t => (
@@ -346,6 +420,8 @@ export default function SeriesContextMenu({
             <Text style={{ fontSize: Typography.sm, fontWeight: Typography.bold, color: colors.textOnAccent }}>Save Changes</Text>
           )}
         </TouchableOpacity>
+        </>
+        )}
       </View>
     </Modal>
   );

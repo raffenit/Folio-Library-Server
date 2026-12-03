@@ -1277,6 +1277,19 @@ export default function EbooksScreen() {
         position={ctxMenu.position}
         onClose={closeMenu}
         onOpenDetail={openDetail}
+        onRenamed={(newName) => {
+          // localizedName is the display override Kavita stores; update both
+          // the grid and the continue-reading row so the new name shows
+          // without waiting for a refetch.
+          const id = ctxMenu.seriesId;
+          if (id == null) return;
+          const numId = typeof id === 'string' ? Number(id) : id;
+          setSeries(prev => prev.map(s => s.id === numId ? { ...s, localizedName: newName } : s));
+          setRecentSeries(prev => prev.map(s => {
+            const sid = (s as any).seriesId ?? s.id;
+            return sid === numId ? { ...s, localizedName: newName } : s;
+          }));
+        }}
       />
 
       <BulkEditModal
