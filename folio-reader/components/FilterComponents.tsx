@@ -370,40 +370,20 @@ export function FilterRowNoLabel<T extends { id: string | number }>({
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      {Platform.OS === 'web' ? (
-        <span
-          style={{
-            fontSize: Typography.xs,
-            fontWeight: Typography.bold,
-            textTransform: 'uppercase',
-            letterSpacing: 0.8,
-            marginLeft: Spacing.base,
-            marginRight: Spacing.xs,
-            minWidth: 48,
-            background: `radial-gradient(circle at 30% 30%, ${colors.accent} 0%, ${colors.secondary} 40%, #8B6DB8 70%, #A85A95 100%)`,
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
-          }}
-        >
-          {label}
-        </span>
-      ) : (
-        <Text
-          style={{
-            fontSize: Typography.xs,
-            fontWeight: Typography.bold,
-            color: colors.textMuted,
-            textTransform: 'uppercase',
-            letterSpacing: 0.8,
-            marginLeft: Spacing.base,
-            marginRight: Spacing.xs,
-            minWidth: 48,
-          }}
-        >
-          {label}
-        </Text>
-      )}
+      <Text
+        style={{
+          fontSize: Typography.xs,
+          fontWeight: Typography.bold,
+          color: colors.textMuted,
+          textTransform: 'uppercase',
+          letterSpacing: 0.8,
+          marginLeft: Spacing.base,
+          marginRight: Spacing.xs,
+          minWidth: 48,
+        }}
+      >
+        {label}
+      </Text>
       <View style={{ flex: 1 }}>{chips}</View>
     </View>
   );
