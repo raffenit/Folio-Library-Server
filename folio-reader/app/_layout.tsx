@@ -131,8 +131,14 @@ function RootLayoutNav() {
             animation: 'fade',
           }}
         />
-        {/* Root-level audiobook player so navigating to it from the epub modal
-            pushes onto the root stack — back() returns to the epub instead of home */}
+        {/* Detail screens live on the root stack (not inside the tabs group) so
+            each push/pop is linear — the tabs group's nested stacks used to
+            preserve stale [id] screens across tab switches, which made Back
+            land on a previously-viewed book instead of the grid. */}
+        <Stack.Screen
+          name="series/[id]"
+          options={{ headerShown: false }}
+        />
         <Stack.Screen
           name="audiobook/[id]"
           options={{ headerShown: false, animation: 'slide_from_bottom' }}

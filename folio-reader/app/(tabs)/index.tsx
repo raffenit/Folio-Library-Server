@@ -1,2 +1,2 @@
-import EbooksScreen from './ebooks';
-export default EbooksScreen;
+import HomeScreen from './home';
+export default HomeScreen;

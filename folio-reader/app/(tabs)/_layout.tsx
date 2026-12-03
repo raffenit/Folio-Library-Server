@@ -7,7 +7,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import { useSharedValue } from 'react-native-reanimated';
 
 // Visible tabs in order for swipe navigation
-const VISIBLE_TABS = ['home', 'index', 'audiobooks', 'profile', 'settings'];
+const VISIBLE_TABS = ['index', 'ebooks', 'audiobooks', 'profile', 'settings'];
 
 // Gradient tab icon component with rainbow effect for active state
 function GradientTabIcon({ name, size, color, focused }: { name: any; size: number; color: string; focused: boolean }) {
@@ -177,7 +177,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen
-        name="home"
+        name="index"
         options={{
           title: 'Home',
           tabBarIcon: ({ color, size, focused }) => (
@@ -186,7 +186,7 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="index"
+        name="ebooks"
         options={{
           title: 'EBooks',
           tabBarIcon: ({ color, size, focused }) => (
@@ -222,12 +222,10 @@ export default function TabsLayout() {
         }}
       />
       {/* Hidden tabs — group routes registered by folder name only */}
-      <Tabs.Screen name="ebooks" options={{ href: null }} />
+      <Tabs.Screen name="home" options={{ href: null }} />
       <Tabs.Screen name="libraries" options={{ href: null }} />
       <Tabs.Screen name="collections" options={{ href: null }} />
       <Tabs.Screen name="browse" options={{ href: null }} />
-      <Tabs.Screen name="audiobook" options={{ href: null }} />
-      <Tabs.Screen name="series" options={{ href: null }} />
     </Tabs>
     </SwipeableTabs>
   );
