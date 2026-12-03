@@ -735,18 +735,23 @@ export default function EbooksScreen() {
 
     // Update cache (use current libraries from state). Sections that failed
     // keep their previous cached values so a transient outage can't wipe chips.
+    // If EVERY section failed, skip the cache write entirely — refreshing the
+    // timestamp with stale data would keep cache-hits serving it for 5 minutes.
     const prevCache = metadataCacheRef.current;
-    const newCache = {
-      libraryId: selectedLibraryId,
-      libraries: libraries.length > 0 ? libraries : [],
-      genres: fetchedGenres ?? prevCache?.genres ?? [],
-      tags: fetchedTags ?? prevCache?.tags ?? [],
-      collections: fetchedCollections ?? prevCache?.collections ?? [],
-      timestamp: now,
-    };
-    metadataCacheRef.current = newCache;
-    // Persist cache
-    storage.setItem(STORAGE_KEYS.KAVITA.METADATA_CACHE, JSON.stringify(newCache)).catch(() => {});
+    const anySucceeded = fetchedGenres !== null || fetchedTags !== null || fetchedCollections !== null;
+    if (anySucceeded) {
+      const newCache = {
+        libraryId: selectedLibraryId,
+        libraries: libraries.length > 0 ? libraries : [],
+        genres: fetchedGenres ?? prevCache?.genres ?? [],
+        tags: fetchedTags ?? prevCache?.tags ?? [],
+        collections: fetchedCollections ?? prevCache?.collections ?? [],
+        timestamp: now,
+      };
+      metadataCacheRef.current = newCache;
+      // Persist cache
+      storage.setItem(STORAGE_KEYS.KAVITA.METADATA_CACHE, JSON.stringify(newCache)).catch(() => {});
+    }
     // Load cached continue reading data first (instant)
     storage.getItem(STORAGE_KEYS.KAVITA.ON_DECK_CACHE)
       .then((cached: string | null) => {
