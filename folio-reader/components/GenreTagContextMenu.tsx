@@ -18,6 +18,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { kavitaAPI } from '../services/kavitaAPI';
+import { absAPI } from '../services/audiobookshelfAPI';
 import { useSeriesSearch } from '../hooks/useSeriesSearch';
 import { Colors, Typography, Spacing, Radius } from '../constants/theme';
 import { useTheme } from '../contexts/ThemeContext';
@@ -37,7 +38,8 @@ export type ChipType = 'genre' | 'tag' | 'author';
 
 interface Props {
   visible: boolean;
-  itemId: number | null;
+  /** Kavita numeric id; for ABS the genre/tag name (ABS has no ids). */
+  itemId: number | string | null;
   itemTitle: string;
   itemType: ChipType | null;
   position: ChipContextMenuPosition;
@@ -45,11 +47,13 @@ interface Props {
   onRemoved: () => void;
   onAdded?: () => void;
   allSeries?: SeriesItem[];
+  provider?: 'kavita' | 'abs';
 }
 
 export default function GenreTagContextMenu({
-  visible, itemId, itemTitle, itemType, position, onClose, onRemoved, onAdded, allSeries = [],
+  visible, itemId, itemTitle, itemType, position, onClose, onRemoved, onAdded, allSeries = [], provider = 'kavita',
 }: Props) {
+  const isAbs = provider === 'abs';
   const { width, height } = useWindowDimensions();
   const { colors } = useTheme();
   const [mode, setMode] = useState<'menu' | 'add-select' | 'rename' | 'working' | 'done'>('menu');
@@ -103,12 +107,16 @@ export default function GenreTagContextMenu({
     setProgress({ done: 0, total: 0 });
     try {
       const onProgress = (d: number, t: number) => setProgress({ done: d, total: t });
-      if (itemType === 'genre') {
-        await kavitaAPI.removeGenreFromAllSeries(itemId, onProgress);
+      if (isAbs) {
+        if (itemType === 'genre') await absAPI.deleteGenre(String(itemId));
+        else if (itemType === 'tag') await absAPI.deleteTag(String(itemId));
+        else throw new Error('Removing authors is not supported for audiobooks');
+      } else if (itemType === 'genre') {
+        await kavitaAPI.removeGenreFromAllSeries(Number(itemId), onProgress);
       } else if (itemType === 'author') {
-        await kavitaAPI.removeAuthorFromAllSeries(itemId, onProgress);
+        await kavitaAPI.removeAuthorFromAllSeries(Number(itemId), onProgress);
       } else {
-        await kavitaAPI.removeTagFromAllSeries(itemId, onProgress);
+        await kavitaAPI.removeTagFromAllSeries(Number(itemId), onProgress);
       }
       setMode('done');
       setTimeout(() => { onRemoved(); handleClose(); }, 1000);
@@ -130,10 +138,14 @@ export default function GenreTagContextMenu({
     setProgress({ done: 0, total: 0 });
     try {
       const onProgress = (d: number, t: number) => setProgress({ done: d, total: t });
-      if (itemType === 'genre') {
-        await kavitaAPI.renameGenreEverywhere(itemId, trimmed, onProgress);
+      if (isAbs && itemType === 'genre') {
+        await absAPI.renameGenre(String(itemId), trimmed);
+      } else if (isAbs && itemType === 'tag') {
+        await absAPI.renameTag(String(itemId), trimmed);
+      } else if (itemType === 'genre') {
+        await kavitaAPI.renameGenreEverywhere(Number(itemId), trimmed, onProgress);
       } else if (itemType === 'tag') {
-        await kavitaAPI.renameTagEverywhere(itemId, trimmed, onProgress);
+        await kavitaAPI.renameTagEverywhere(Number(itemId), trimmed, onProgress);
       } else {
         setMode('menu');
         return;
@@ -149,13 +161,13 @@ export default function GenreTagContextMenu({
   }
 
   async function runAddToSeries() {
-    if (itemId == null || !itemType || selectedSeriesIds.size === 0) return;
+    if (itemId == null || !itemType || selectedSeriesIds.size === 0 || isAbs) return;
     setMode('working');
     setWorking(true);
     setError('');
     setProgress({ done: 0, total: selectedSeriesIds.size });
     try {
-      const item = { id: itemId, title: itemTitle };
+      const item = { id: Number(itemId), title: itemTitle };
       let done = 0;
       for (const seriesId of selectedSeriesIds) {
         if (itemType === 'genre') {
@@ -207,10 +219,12 @@ export default function GenreTagContextMenu({
                 <Text style={[styles.actionText, { color: colors.accent }]}>Rename</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity style={styles.actionRow} onPress={() => setMode('add-select')} activeOpacity={0.75}>
-              <Ionicons name="add-circle-outline" size={16} color={colors.accent} />
-              <Text style={[styles.actionText, { color: colors.accent }]}>Add to other series</Text>
-            </TouchableOpacity>
+            {!isAbs && (
+              <TouchableOpacity style={styles.actionRow} onPress={() => setMode('add-select')} activeOpacity={0.75}>
+                <Ionicons name="add-circle-outline" size={16} color={colors.accent} />
+                <Text style={[styles.actionText, { color: colors.accent }]}>Add to other series</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity style={styles.actionRow} onPress={runRemove} activeOpacity={0.75}>
               <Ionicons name="trash-outline" size={16} color={colors.error} />
               <Text style={[styles.actionText, { color: colors.error }]}>Remove from all series</Text>
