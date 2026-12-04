@@ -15,6 +15,11 @@ import {
   TextInput,
 } from 'react-native';
 import { kavitaAPI, Genre, Tag, Collection, SeriesMetadata } from '../services/kavitaAPI';
+import {
+  calculateIntersection,
+  mergeNamedField,
+  mergeWritersField,
+} from './bulkEditMerge';
 import { Typography, Spacing, Radius } from '../constants/theme';
 import { useTheme } from '../contexts/ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
@@ -207,19 +212,6 @@ export default function BulkEditModal({
     loadMetadata();
   }, [visible, seriesIds, allCollections]);
 
-  function calculateIntersection(sets: Set<number>[]): Set<number> {
-    if (sets.length === 0) return new Set();
-    const intersection = new Set(sets[0]);
-    for (let i = 1; i < sets.length; i++) {
-      for (const id of intersection) {
-        if (!sets[i].has(id)) {
-          intersection.delete(id);
-        }
-      }
-    }
-    return intersection;
-  }
-
   function isIndeterminate(itemId: number, type: EditTab): boolean {
     if (originalStates.length === 0) return false;
 
@@ -283,16 +275,6 @@ export default function BulkEditModal({
     setError('');
   }
 
-  function dedupeByName<T extends { name?: string; title?: string }>(arr: T[]): T[] {
-    const seen = new Set<string>();
-    return arr.filter(x => {
-      const k = (x.name ?? x.title ?? '').toLowerCase();
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
-  }
-
   async function save() {
     setSaving(true);
     setError('');
@@ -301,6 +283,12 @@ export default function BulkEditModal({
     try {
       const total = seriesIds.length;
       let completed = 0;
+
+      // Ids that were selected for every series at load time. Only these can
+      // be bulk-removed — anything else is preserved per-series below.
+      const commonGenres = calculateIntersection(originalStates.map((s) => s.genres));
+      const commonTags = calculateIntersection(originalStates.map((s) => s.tags));
+      const commonAuthors = calculateIntersection(originalStates.map((s) => s.authors));
 
       // Process in batches of 3 for better performance
       const batchSize = 3;
@@ -318,37 +306,20 @@ export default function BulkEditModal({
                 throw new Error(`Failed to fetch metadata for series ${numericId}`);
               }
 
-              // Update genres - use existing genre objects from metadata if possible
-              // to ensure we have the correct format
-              const baseGenres = editState.genres.size === 0
-                ? []
-                : allGenres.filter((g) => editState.genres.has(g.id));
-              const createdGenres = createdItems.genres
-                .filter(c => editState.genres.has(c.id))
-                .map(c => ({ id: 0, title: c.title }));
-              const newGenres = dedupeByName([...baseGenres, ...createdGenres]);
+              const newGenres = mergeNamedField(
+                meta.genres ?? [], editState.genres, allGenres, createdItems.genres, commonGenres
+              );
+              const newTags = mergeNamedField(
+                meta.tags ?? [], editState.tags, allTags, createdItems.tags, commonTags
+              );
 
-              // Update tags
-              const baseTags = editState.tags.size === 0
-                ? []
-                : allTags.filter((t) => editState.tags.has(t.id));
-              const createdTags = createdItems.tags
-                .filter(c => editState.tags.has(c.id))
-                .map(c => ({ id: 0, title: c.title }));
-              const newTags = dedupeByName([...baseTags, ...createdTags]);
-
-              // Update writers (authors). allAuthors is derived from loaded
-              // series so it can be incomplete — preserve writers whose ids
-              // aren't in the known list rather than dropping them.
-              const knownAuthorIds = new Set(allAuthors.map(a => a.id));
-              const preservedWriters = (meta.writers ?? []).filter(w => !knownAuthorIds.has(w.id));
-              const selectedAuthors = allAuthors
-                .filter(a => editState.authors.has(a.id))
-                .map(a => ({ id: a.id, name: a.title }));
-              const createdAuthors = createdItems.authors
-                .filter(c => editState.authors.has(c.id))
-                .map(c => ({ id: 0, name: c.title }));
-              const newWriters = dedupeByName([...preservedWriters, ...selectedAuthors, ...createdAuthors]);
+              // Writers use { id, name } and allAuthors may be incomplete —
+              // preserve writers whose ids aren't in the known list.
+              const knownAuthorIds = new Set(allAuthors.map((a) => a.id));
+              const newWriters = mergeWritersField(
+                meta.writers ?? [], editState.authors, allAuthors, createdItems.authors,
+                commonAuthors, knownAuthorIds
+              );
 
               // Create updated metadata object
               const updatedMetadata = {

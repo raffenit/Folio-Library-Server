@@ -58,7 +58,7 @@ export default function AudiobooksScreen() {
 
   // Filter states
   const [genres, setGenres] = useState<FilterItem[]>([]);
-  const [authors, setAuthors] = useState<FilterItem[]>([]);
+  const [, setAuthors] = useState<FilterItem[]>([]);
   const [tags, setTags] = useState<FilterItem[]>([]);
   const [collections, setCollections] = useState<FilterItem[]>([]);
   const [selectedGenreIds, setSelectedGenreIds] = useState<string[]>([]);
@@ -554,13 +554,6 @@ export default function AudiobooksScreen() {
                 selectedIds={selectedCollectionIds}
                 onToggle={(id) => toggleAbsFilter('collection', id)}
                 onClear={() => clearAbsFilter('collection')}
-              />
-              <FilterDropdown
-                kind="author"
-                items={authors}
-                selectedIds={selectedAuthorIds}
-                onToggle={(id) => toggleAbsFilter('author', id)}
-                onClear={() => clearAbsFilter('author')}
               />
               <FilterPill
                 label={`Genre${selectedGenreIds.length > 0 ? ` (${selectedGenreIds.length})` : ''}`}

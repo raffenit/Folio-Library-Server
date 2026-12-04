@@ -52,6 +52,8 @@ export interface ABSBookMedia {
     tags?: string[];
     series?: { id: string; name: string; sequence?: string } | null;
   };
+  // ABS stores item tags at media.tags (sibling of metadata), not metadata.tags
+  tags?: string[];
   coverPath?: string;
   duration: number;
   audioFiles?: ABSAudioFile[];
@@ -561,7 +563,7 @@ class AudiobookshelfAPI {
   // ── Library & Collection Management ──────────────────────────────────────────
 
   async getLibraryFilterData(libraryId: string): Promise<any> {
-    const res = await this.client.get(`/api/libraries/${libraryId}/filter-data`);
+    const res = await this.client.get(`/api/libraries/${libraryId}/filterdata`);
     return res.data;
   }
 

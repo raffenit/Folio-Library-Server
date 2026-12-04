@@ -103,10 +103,11 @@ export default function SeriesContextMenu({
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [recentItems, setRecentItems] = useState<RecentItems>({ genres: [], tags: [], collections: [] });
-  const [renaming, setRenaming] = useState(false);
-  const [renameText, setRenameText] = useState('');
-  const [renameSaving, setRenameSaving] = useState(false);
-  const [renameError, setRenameError] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editAuthor, setEditAuthor] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
 
   useEffect(() => {
     if (visible && seriesId != null) {
@@ -114,9 +115,10 @@ export default function SeriesContextMenu({
       setSearch('');
       setSaved(false);
       setSaveError('');
-      setRenaming(false);
-      setRenameText('');
-      setRenameError('');
+      setEditing(false);
+      setEditTitle('');
+      setEditAuthor('');
+      setEditError('');
       loadData();
       // Load recent items
       getRecentItems().then(setRecentItems);
@@ -198,22 +200,51 @@ export default function SeriesContextMenu({
     }
   }
 
-  async function saveRename() {
-    const trimmed = renameText.trim();
-    if (!trimmed || numericSeriesId == null) return;
-    setRenameSaving(true);
-    setRenameError('');
+  async function openEdit() {
+    setEditTitle(seriesName);
+    setEditError('');
+    setEditing(true);
+    // Authors live on series metadata, which loads async — prefill if we can.
+    const meta = metadata ?? (numericSeriesId != null
+      ? await kavitaAPI.getSeriesMetadata(numericSeriesId)
+      : null);
+    if (meta) {
+      setMetadata(meta);
+      setEditAuthor((meta.writers ?? []).map(w => w.name).join(', '));
+    }
+  }
+
+  async function saveEdit() {
+    const title = editTitle.trim();
+    const author = editAuthor.trim();
+    if (!title || numericSeriesId == null) return;
+    setEditSaving(true);
+    setEditError('');
     try {
-      // localizedName is Kavita's user-editable display override — `name`
-      // itself is scanner-controlled and must not be rewritten.
-      await kavitaAPI.updateSeries({ id: numericSeriesId, localizedName: trimmed });
-      onRenamed?.(trimmed);
+      let renamed = false;
+      if (title !== seriesName) {
+        // localizedName is Kavita's user-editable display override — `name`
+        // itself is scanner-controlled and must not be rewritten.
+        await kavitaAPI.updateSeries({ id: numericSeriesId, localizedName: title });
+        renamed = true;
+      }
+      const meta = metadata ?? await kavitaAPI.getSeriesMetadata(numericSeriesId);
+      if (meta) {
+        const currentNames = (meta.writers ?? []).map(w => w.name).join(', ');
+        if (author !== currentNames) {
+          const writers = author
+            ? author.split(',').map(n => ({ id: 0, name: n.trim() })).filter(w => w.name)
+            : [];
+          await kavitaAPI.updateSeriesMetadata({ ...meta, writers });
+        }
+      }
+      if (renamed) onRenamed?.(title);
       onClose();
     } catch (e: any) {
-      setRenameError(e?.response?.data?.title ?? e?.message ?? 'Rename failed');
-      console.error('Series rename failed', e);
+      setEditError(e?.response?.data?.title ?? e?.message ?? 'Save failed');
+      console.error('Series edit failed', e);
     } finally {
-      setRenameSaving(false);
+      setEditSaving(false);
     }
   }
 
@@ -303,44 +334,50 @@ export default function SeriesContextMenu({
         {provider !== 'abs' && (
           <TouchableOpacity
             style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border }}
-            onPress={() => { setRenameText(seriesName); setRenaming(true); setRenameError(''); }}
+            onPress={openEdit}
           >
             <Ionicons name="create-outline" size={16} color={colors.accent} />
-            <Text style={{ fontSize: Typography.sm, color: colors.accent, fontWeight: Typography.medium }}>Rename</Text>
+            <Text style={{ fontSize: Typography.sm, color: colors.accent, fontWeight: Typography.medium }}>Edit Title/Author</Text>
           </TouchableOpacity>
         )}
 
-        {renaming ? (
+        {editing ? (
           <View style={{ padding: Spacing.md, gap: Spacing.sm }}>
             <Text style={{ fontSize: Typography.sm, color: colors.textPrimary }}>
-              Rename series:
+              Edit series:
             </Text>
             <TextInput
               style={{ backgroundColor: colors.background, borderRadius: Radius.sm, borderWidth: 1, borderColor: colors.border, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, fontSize: Typography.sm, color: colors.textPrimary }}
-              value={renameText}
-              onChangeText={setRenameText}
+              value={editTitle}
+              onChangeText={setEditTitle}
               placeholder="Series name…"
               placeholderTextColor={colors.textMuted}
               autoFocus
-              onSubmitEditing={saveRename}
             />
-            {renameError ? <Text style={{ fontSize: 11, color: colors.error, textAlign: 'center' }}>{renameError}</Text> : null}
+            <TextInput
+              style={{ backgroundColor: colors.background, borderRadius: Radius.sm, borderWidth: 1, borderColor: colors.border, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, fontSize: Typography.sm, color: colors.textPrimary }}
+              value={editAuthor}
+              onChangeText={setEditAuthor}
+              placeholder="Author(s), comma-separated…"
+              placeholderTextColor={colors.textMuted}
+            />
+            {editError ? <Text style={{ fontSize: 11, color: colors.error, textAlign: 'center' }}>{editError}</Text> : null}
             <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
               <TouchableOpacity
                 style={{ flex: 1, paddingVertical: Spacing.sm, borderRadius: Radius.md, borderWidth: 1, borderColor: colors.border, alignItems: 'center' }}
-                onPress={() => setRenaming(false)}
+                onPress={() => setEditing(false)}
               >
                 <Text style={{ fontSize: Typography.sm, color: colors.textSecondary }}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.accent, borderRadius: Radius.md, paddingVertical: Spacing.sm, alignItems: 'center', justifyContent: 'center', gap: Spacing.xs, opacity: renameSaving || !renameText.trim() ? 0.6 : 1 }}
-                onPress={saveRename}
-                disabled={renameSaving || !renameText.trim()}
+                style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.accent, borderRadius: Radius.md, paddingVertical: Spacing.sm, alignItems: 'center', justifyContent: 'center', gap: Spacing.xs, opacity: editSaving || !editTitle.trim() ? 0.6 : 1 }}
+                onPress={saveEdit}
+                disabled={editSaving || !editTitle.trim()}
               >
-                {renameSaving ? (
+                {editSaving ? (
                   <ActivityIndicator size="small" color={colors.textOnAccent} />
                 ) : (
-                  <Text style={{ fontSize: Typography.sm, fontWeight: Typography.bold, color: colors.textOnAccent }}>Rename</Text>
+                  <Text style={{ fontSize: Typography.sm, fontWeight: Typography.bold, color: colors.textOnAccent }}>Save</Text>
                 )}
               </TouchableOpacity>
             </View>
