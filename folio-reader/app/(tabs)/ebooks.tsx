@@ -508,7 +508,7 @@ export default function EbooksScreen() {
         setLibraries(libs);
         setLibrariesReady(true);
         if (libs.length > 0 && selectedLibraryIds.length === 0) {
-          setSelectedLibraryIds([libs[0].id]);
+          setSelectedLibraryIds(libs.map(l => l.id));
         }
       })
       .catch(() => setLibrariesReady(true));
@@ -878,13 +878,6 @@ export default function EbooksScreen() {
             selectedIds={selectedCollectionIds}
             onToggle={(id) => toggleFilterId('collection', id)}
             onClear={() => clearFilterKind('collection')}
-          />
-          <FilterDropdown
-            kind="author"
-            items={authors}
-            selectedIds={selectedAuthorIds}
-            onToggle={(id) => toggleFilterId('author', id)}
-            onClear={() => clearFilterKind('author')}
           />
           <FilterPill
             label={`Genre${selectedGenreIds.length > 0 ? ` (${selectedGenreIds.length})` : ''}`}

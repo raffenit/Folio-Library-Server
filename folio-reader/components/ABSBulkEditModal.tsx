@@ -74,10 +74,11 @@ export default function ABSBulkEditModal({ visible, items, allGenres, allTags, o
           const full = await absAPI.getLibraryItem(String(item.id));
           const meta = full.media?.metadata ?? {};
           const field = kind === 'tags' ? 'tags' : 'genres';
-          // ABS tags live at media.metadata.tags; genres under metadata.genres.
-          // updateMetadata replaces the arrays, so merge with existing values.
+          // ABS tags live at media.tags (older items: media.metadata.tags);
+          // genres under metadata.genres. updateMetadata replaces the arrays,
+          // so merge with existing values.
           const current: string[] = kind === 'tags'
-            ? (meta.tags ?? [])
+            ? (full.media?.tags ?? meta.tags ?? [])
             : (meta.genres ?? []);
           const merged = Array.from(new Set([...current, ...names]));
           if (kind === 'tags') {
