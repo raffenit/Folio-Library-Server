@@ -595,8 +595,12 @@ export default function AudiobooksScreen() {
             <FilterRowNoLabel
               label="Genre"
               items={genres}
-              selectedIds={selectedGenreIds}
-              onSelect={(id) => id === null ? clearAbsFilter('genre') : toggleAbsFilter('genre', id)}
+              selectedId={selectedGenreIds[0] ?? null}
+              onSelect={(id) => {
+                if (id === null) { clearAbsFilter('genre'); return; }
+                const s = String(id);
+                setSelectedGenreIds(prev => prev.length === 1 && prev[0] === s ? [] : [s]);
+              }}
               onContextMenu={(item, x, y) => openChipMenu(item, 'genre', x, y)}
               editing={chipEditing}
             />
@@ -605,8 +609,12 @@ export default function AudiobooksScreen() {
             <FilterRowNoLabel
               label="Tag"
               items={tags}
-              selectedIds={selectedTagIds}
-              onSelect={(id) => id === null ? clearAbsFilter('tag') : toggleAbsFilter('tag', id)}
+              selectedId={selectedTagIds[0] ?? null}
+              onSelect={(id) => {
+                if (id === null) { clearAbsFilter('tag'); return; }
+                const s = String(id);
+                setSelectedTagIds(prev => prev.length === 1 && prev[0] === s ? [] : [s]);
+              }}
               onContextMenu={(item, x, y) => openChipMenu(item, 'tag', x, y)}
               editing={chipEditing}
             />
