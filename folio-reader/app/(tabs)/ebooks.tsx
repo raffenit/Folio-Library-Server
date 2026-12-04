@@ -931,8 +931,12 @@ export default function EbooksScreen() {
         <FilterRowNoLabel
           label="Genre"
           items={genres}
-          selectedIds={selectedGenreIds}
-          onSelect={(id) => id === null ? clearFilterKind('genre') : toggleFilterId('genre', id)}
+          selectedId={selectedGenreIds[0] ?? null}
+          onSelect={(id) => {
+            if (id === null) { clearFilterKind('genre'); return; }
+            const n = Number(id);
+            setSelectedGenreIds(prev => prev.length === 1 && prev[0] === n ? [] : [n]);
+          }}
           onContextMenu={(item, x, y) => openChipMenu({ id: Number(item.id), title: item.title }, 'genre', x, y)}
           extraChip={{ label: '+', onPress: () => setCreateChipModal({ visible: true, type: 'genre' }) }}
           editing={chipEditing}
@@ -942,8 +946,12 @@ export default function EbooksScreen() {
         <FilterRowNoLabel
           label="Tag"
           items={tags}
-          selectedIds={selectedTagIds}
-          onSelect={(id) => id === null ? clearFilterKind('tag') : toggleFilterId('tag', id)}
+          selectedId={selectedTagIds[0] ?? null}
+          onSelect={(id) => {
+            if (id === null) { clearFilterKind('tag'); return; }
+            const n = Number(id);
+            setSelectedTagIds(prev => prev.length === 1 && prev[0] === n ? [] : [n]);
+          }}
           onContextMenu={(item, x, y) => openChipMenu({ id: Number(item.id), title: item.title }, 'tag', x, y)}
           extraChip={{ label: '+', onPress: () => setCreateChipModal({ visible: true, type: 'tag' }) }}
           editing={chipEditing}
