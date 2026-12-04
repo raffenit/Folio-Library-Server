@@ -230,7 +230,7 @@ export class AudiobookshelfProvider implements LibraryProvider {
       duration: item.media.duration,
       durationFormatted: this.formatDuration(item.media.duration),
       genres: toNamed(meta.genres),
-      tags: toNamed(meta.tags),
+      tags: toNamed((item.media as any).tags ?? meta.tags),
       progress: rawProgress,
       isRead: isFinished,
       provider: 'abs'

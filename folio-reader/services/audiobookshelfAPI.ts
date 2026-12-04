@@ -1,4 +1,5 @@
 import { getCoverToken } from './coverVersion';
+import { absMetadataParam } from './absMetadataParam';
 import axios, { AxiosInstance } from 'axios';
 import { Platform } from 'react-native';
 import { storage } from './storage';
@@ -580,6 +581,24 @@ class AudiobookshelfAPI {
 
   async removeItemFromCollection(collectionId: string, itemId: string): Promise<void> {
     await this.client.delete(`/api/collections/${collectionId}/items/${itemId}`);
+  }
+
+  // ── Genres & tags (library-wide, admin only) ────────────────────────────────
+
+  async deleteGenre(genre: string): Promise<void> {
+    await this.client.delete(`/api/genres/${absMetadataParam(genre)}`);
+  }
+
+  async renameGenre(genre: string, newGenre: string): Promise<void> {
+    await this.client.post('/api/genres/rename', { genre, newGenre });
+  }
+
+  async deleteTag(tag: string): Promise<void> {
+    await this.client.delete(`/api/tags/${absMetadataParam(tag)}`);
+  }
+
+  async renameTag(tag: string, newTag: string): Promise<void> {
+    await this.client.post('/api/tags/rename', { tag, newTag });
   }
 
   // ── Modals & Editing ─────────────────────────────────────────────────────────
