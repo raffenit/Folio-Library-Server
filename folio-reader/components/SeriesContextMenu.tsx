@@ -68,6 +68,9 @@ interface Props {
   onOpenDetail?: () => void;
   onRenamed?: (newName: string) => void;
   provider?: 'kavita' | 'abs' | null;
+  /** Other series merged into this card (format variants of the same book) —
+   *  metadata edits are applied to every id so siblings stay in sync. */
+  extraSeriesIds?: (string | number)[];
 }
 
 function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
@@ -84,7 +87,7 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
 }
 
 export default function SeriesContextMenu({
-  visible, seriesId, seriesName, position, onClose, onOpenDetail, onRenamed, provider,
+  visible, seriesId, seriesName, position, onClose, onOpenDetail, onRenamed, provider, extraSeriesIds,
 }: Props) {
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
@@ -92,6 +95,12 @@ export default function SeriesContextMenu({
   
   // Normalize seriesId to number for Kavita API
   const numericSeriesId = seriesId != null ? (typeof seriesId === 'string' ? parseInt(seriesId, 10) : seriesId) : null;
+  // Every series this card represents (primary + format-variant siblings)
+  const allIds = React.useMemo(() => {
+    const ids = [numericSeriesId, ...(extraSeriesIds ?? []).map(v => typeof v === 'string' ? parseInt(v, 10) : v)]
+      .filter((v): v is number => v != null && !Number.isNaN(v));
+    return [...new Set(ids)];
+  }, [numericSeriesId, extraSeriesIds]);
   const [saving, setSaving] = useState(false);
   const [metadata, setMetadata] = useState<SeriesMetadata | null>(null);
   const [allGenres, setAllGenres] = useState<Genre[]>([]);
@@ -222,14 +231,18 @@ export default function SeriesContextMenu({
     setEditError('');
     try {
       let renamed = false;
-      if (title !== seriesName) {
-        // localizedName is Kavita's user-editable display override — `name`
-        // itself is scanner-controlled and must not be rewritten.
-        await kavitaAPI.updateSeries({ id: numericSeriesId, localizedName: title });
-        renamed = true;
-      }
-      const meta = metadata ?? await kavitaAPI.getSeriesMetadata(numericSeriesId);
-      if (meta) {
+      // Apply title + author to every series this card represents so format
+      // variants stay in sync (e.g. the EPUB and PDF halves of one book).
+      await Promise.all(allIds.map(async (sid) => {
+        if (title !== seriesName) {
+          // localizedName is Kavita's user-editable display override — `name`
+          // itself is scanner-controlled and must not be rewritten.
+          await kavitaAPI.updateSeries({ id: sid, localizedName: title });
+        }
+        const meta = metadata && sid === numericSeriesId
+          ? metadata
+          : await kavitaAPI.getSeriesMetadata(sid);
+        if (!meta) return;
         const currentNames = (meta.writers ?? []).map(w => w.name).join(', ');
         if (author !== currentNames) {
           const writers = author
@@ -237,7 +250,8 @@ export default function SeriesContextMenu({
             : [];
           await kavitaAPI.updateSeriesMetadata({ ...meta, writers });
         }
-      }
+      }));
+      renamed = title !== seriesName;
       if (renamed) onRenamed?.(title);
       onClose();
     } catch (e: any) {
@@ -253,16 +267,24 @@ export default function SeriesContextMenu({
     setSaving(true);
     setSaveError('');
     try {
-      await kavitaAPI.updateSeriesMetadata(metadata);
-      if (numericSeriesId == null) return;
+      // Genre/tag/collection metadata per series can differ between format
+      // variants — write the edited state to every member id.
+      await Promise.all(allIds.map(async (sid) => {
+        const meta = sid === numericSeriesId
+          ? metadata
+          : await kavitaAPI.getSeriesMetadata(sid);
+        if (meta) await kavitaAPI.updateSeriesMetadata({ ...meta, id: sid, seriesId: sid });
+      }));
+      // Desired membership is the toggled chip set (seeded from the primary's
+      // original membership) — apply it to every series id.
       await Promise.all(
-        allCollections.map(async (c) => {
-          const wasIn = collectionsWithSeries.has(c.id);
+        allCollections.flatMap(c => allIds.map(async (sid) => {
+          const shouldBeIn = collectionsWithSeries.has(c.id);
           const current = await kavitaAPI.getSeriesForCollection(c.id);
-          const isIn = current.some(s => s.id === numericSeriesId);
-          if (!isIn && wasIn) await kavitaAPI.addSeriesToCollection(c.id, numericSeriesId);
-          if (isIn && !wasIn) await kavitaAPI.removeSeriesFromCollection(c, numericSeriesId);
-        })
+          const isIn = current.some(s => s.id === sid);
+          if (!isIn && shouldBeIn) await kavitaAPI.addSeriesToCollection(c.id, sid);
+          if (isIn && !shouldBeIn) await kavitaAPI.removeSeriesFromCollection(c, sid);
+        }))
       );
       setSaved(true);
       setTimeout(onClose, 800);

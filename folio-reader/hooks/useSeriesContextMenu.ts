@@ -8,6 +8,8 @@ interface ContextMenuState {
   seriesName: string;
   provider: 'kavita' | 'abs' | null;
   position: ContextMenuPosition;
+  /** Other series merged into this card (format variants of the same book) */
+  siblingIds?: (string | number)[];
 }
 
 const CLOSED: ContextMenuState = {
@@ -16,6 +18,7 @@ const CLOSED: ContextMenuState = {
   seriesName: '',
   provider: null,
   position: { x: 0, y: 0 },
+  siblingIds: undefined,
 };
 
 export function useSeriesContextMenu() {
@@ -23,8 +26,8 @@ export function useSeriesContextMenu() {
   const [ctx, setCtx] = useState<ContextMenuState>(CLOSED);
 
   const openMenu = useCallback(
-    (seriesId: string | number, seriesName: string, x: number, y: number, provider: 'kavita' | 'abs' = 'kavita') => {
-      setCtx({ visible: true, seriesId, seriesName, position: { x, y }, provider });
+    (seriesId: string | number, seriesName: string, x: number, y: number, provider: 'kavita' | 'abs' = 'kavita', siblingIds?: (string | number)[]) => {
+      setCtx({ visible: true, seriesId, seriesName, position: { x, y }, provider, siblingIds });
     },
     []
   );
@@ -33,11 +36,14 @@ export function useSeriesContextMenu() {
 
   const openDetail = useCallback(() => {
     if (ctx.seriesId) {
-      const path = ctx.provider === 'abs' ? `/audiobook/${ctx.seriesId}` : `/series/${ctx.seriesId}`;
+      const sib = ctx.siblingIds?.length ? `?siblings=${ctx.siblingIds.join(',')}` : '';
+      const path = ctx.provider === 'abs'
+        ? `/audiobook/${ctx.seriesId}`
+        : `/series/${ctx.seriesId}${sib}`;
       router.push(path as any);
     }
     closeMenu();
-  }, [ctx.seriesId, ctx.provider]);
+  }, [ctx.seriesId, ctx.provider, ctx.siblingIds]);
 
   return { ctx, openMenu, closeMenu, openDetail };
 }

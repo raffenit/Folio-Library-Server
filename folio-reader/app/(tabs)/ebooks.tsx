@@ -36,6 +36,7 @@ import { FilterRowNoLabel } from '../../components/FilterComponents';
 import { Ionicons } from '@expo/vector-icons';
 import { PWAInstallBanner } from '../../components/PWAInstallBanner';
 import { useCoverVersion } from '../../services/coverVersion';
+import { groupSeriesVariants } from '../../services/seriesGrouping';
 import TabHeader from '../../components/TabHeader';
 import { ContinueSection, ContinueItem } from '../../components/ContinueSection';
 
@@ -748,21 +749,41 @@ export default function EbooksScreen() {
     clearSelection();
   };
 
+  // A grid card may represent several Kavita series (EPUB + PDF of the same
+  // book). Toggling selects every member so bulk edits hit all of them.
+  type DisplaySeries = Series & { siblingIds?: (number | string)[] };
+  const toggleGroupSelection = useCallback((item: DisplaySeries) => {
+    const ids = [item.id, ...(item.siblingIds ?? [])];
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      const allSelected = ids.every(id => next.has(id));
+      ids.forEach(id => { if (allSelected) next.delete(id); else next.add(id); });
+      return next;
+    });
+  }, []);
+
   const hasActiveFilter = selectedGenreIds.length > 0 || selectedTagIds.length > 0 ||
     selectedCollectionIds.length > 0 || selectedAuthorIds.length > 0 || selectedLibraryIds.length > 0;
   // Header title/library picker still shows a single library — the first selected.
   const primaryLibraryId = selectedLibraryIds[0] ?? null;
 
+  // Merge format-variant series (EPUB+PDF of the same book) into single cards
+  const displaySeries = useMemo(
+    () => groupSeriesVariants(series as DisplaySeries[]),
+    [series]
+  );
+
   // Memoized renderItem to prevent unnecessary re-renders while scrolling
-  const renderSeriesCard = useCallback(({ item }: { item: Series }) => (
+  const renderSeriesCard = useCallback(({ item }: { item: DisplaySeries }) => (
     <View style={{ position: 'relative' }}>
       <SeriesCard
         series={item as any}
         onPress={() => {
           if (isSelectionMode) {
-            toggleSelection(item.id);
+            toggleGroupSelection(item);
           } else {
-            router.push(`/series/${item.id}`);
+            const sib = item.siblingIds?.length ? `?siblings=${item.siblingIds.join(',')}` : '';
+            router.push(`/series/${item.id}${sib}`);
           }
         }}
         onContextMenu={(id, name, x, y) => {
@@ -772,7 +793,7 @@ export default function EbooksScreen() {
               setShowBulkEditModal(true);
             }
           } else {
-            openMenu(id, name, x, y);
+            openMenu(id, name, x, y, 'kavita', item.siblingIds);
           }
         }}
         cardWidth={cardWidth}
@@ -787,7 +808,7 @@ export default function EbooksScreen() {
             zIndex: 10,
             padding: 4,
           }}
-          onPress={() => toggleSelection(item.id)}
+          onPress={() => toggleGroupSelection(item)}
           activeOpacity={0.8}
         >
           <View
@@ -809,7 +830,7 @@ export default function EbooksScreen() {
         </TouchableOpacity>
       )}
     </View>
-  ), [isSelectionMode, router, toggleSelection, selectedIds, openMenu, cardWidth, colors.accent, colors.textOnAccent, coverVersion]);
+  ), [isSelectionMode, router, toggleGroupSelection, selectedIds, openMenu, cardWidth, colors.accent, colors.textOnAccent, coverVersion]);
 
   // No authLoading gate here: the shell (header, search, filters, skeleton)
   // renders immediately and the fetch effect below waits for auth itself.
@@ -982,7 +1003,7 @@ export default function EbooksScreen() {
         <FlatList
           ref={flatListRef}
           key={numColumns}
-          data={series}
+          data={displaySeries}
           keyExtractor={(item) => item.id.toString()}
           numColumns={numColumns}
           contentContainerStyle={{ paddingBottom: 80, backgroundColor: 'transparent' }}
@@ -1124,15 +1145,17 @@ export default function EbooksScreen() {
           // localizedName is the display override Kavita stores; update both
           // the grid and the continue-reading row so the new name shows
           // without waiting for a refetch.
-          const id = ctxMenu.seriesId;
-          if (id == null) return;
-          const numId = typeof id === 'string' ? Number(id) : id;
-          setSeries(prev => prev.map(s => s.id === numId ? { ...s, localizedName: newName } : s));
+          const ids = new Set<number | string>(
+            [ctxMenu.seriesId, ...(ctxMenu.siblingIds ?? [])]
+              .filter((v): v is number | string => v != null)
+          );
+          setSeries(prev => prev.map(s => ids.has(s.id) ? { ...s, localizedName: newName } : s));
           setRecentSeries(prev => prev.map(s => {
             const sid = (s as any).seriesId ?? s.id;
-            return sid === numId ? { ...s, localizedName: newName } : s;
+            return ids.has(sid) ? { ...s, localizedName: newName } : s;
           }));
         }}
+        extraSeriesIds={ctxMenu.siblingIds}
       />
 
       <BulkEditModal

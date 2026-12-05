@@ -4,6 +4,8 @@ import { LibraryChapter, LibraryVolume } from './LibraryProvider';
 export interface ChapterRef {
   chapter: LibraryChapter;
   volume: LibraryVolume;
+  /** Owning series — set when chapters from sibling format-variant series are merged */
+  seriesId?: number | string;
 }
 
 /** One display row: a primary chapter plus any format variants of the same book. */
@@ -65,7 +67,10 @@ function duplicateSignature(ch: LibraryChapter, id: FileIdentity): string {
  *   extension; same-extension/different-content chapters (e.g. "chapter1.epub"
  *   in two volumes) always stay separate rows.
  */
-export function groupChaptersForDisplay(items: ChapterRef[]): ChapterRow[] {
+export function groupChaptersForDisplay(
+  items: ChapterRef[],
+  opts?: { mergeAcrossVolumes?: boolean },
+): ChapterRow[] {
   // Pass 1: drop exact duplicates (same file content mirrored in another folder)
   const deduped: { ref: ChapterRef; id: FileIdentity | null; sig: string | null }[] = [];
   const seen = new Map<string, number>(); // signature -> index into deduped
@@ -83,7 +88,11 @@ export function groupChaptersForDisplay(items: ChapterRef[]): ChapterRow[] {
   // Restore server ordering (sorted was only for deterministic dedupe choice)
   deduped.sort((a, b) => items.indexOf(a.ref) - items.indexOf(b.ref));
 
-  // Pass 2: merge format variants — group by volume + stem
+  // Pass 2: merge format variants — group by volume + stem. When
+  // mergeAcrossVolumes is set (chapters merged from sibling series), the stem
+  // alone is the key; the unique-extension rule still prevents bad merges.
+  const scope = (e: typeof deduped[number]) =>
+    opts?.mergeAcrossVolumes ? e.id!.stem : `${e.ref.volume.id}|${e.id!.stem}`;
   const rows: ChapterRow[] = [];
   const stemGroups = new Map<string, typeof deduped>();
   const flushed = new Set<typeof deduped[number]>();
@@ -104,7 +113,7 @@ export function groupChaptersForDisplay(items: ChapterRef[]): ChapterRow[] {
       flushed.add(e);
       continue;
     }
-    const gk = `${e.ref.volume.id}|${e.id.stem}`;
+    const gk = scope(e);
     if (!stemGroups.has(gk)) stemGroups.set(gk, []);
     stemGroups.get(gk)!.push(e);
   }
@@ -113,7 +122,7 @@ export function groupChaptersForDisplay(items: ChapterRef[]): ChapterRow[] {
   const emittedGroups = new Set<string>();
   for (const e of deduped) {
     if (!e.id || flushed.has(e)) continue;
-    const gk = `${e.ref.volume.id}|${e.id.stem}`;
+    const gk = scope(e);
     if (emittedGroups.has(gk)) continue;
     emittedGroups.add(gk);
     const group = stemGroups.get(gk)!;
