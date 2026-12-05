@@ -1,4 +1,4 @@
-import { kavitaAPI, chapterEffectiveFormat } from './kavitaAPI';
+import { kavitaAPI, chapterEffectiveFormat, pickBestFile } from './kavitaAPI';
 import { 
   LibraryProvider, 
   LibrarySeriesDetail, 
@@ -110,6 +110,7 @@ export class KavitaProvider implements LibraryProvider {
           minNumber: c.minNumber,
           maxNumber: c.maxNumber,
           wordCount: c.wordCount,
+          filePath: pickBestFile(c.files)?.filePath,
         }))
       }))
     };

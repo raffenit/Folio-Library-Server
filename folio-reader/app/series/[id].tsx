@@ -24,6 +24,7 @@ import { useAudioPlayer } from '@/contexts/AudioPlayerContext';
 import { absAPI, ABSLibraryItem } from '@/services/audiobookshelfAPI';
 import { LibraryFactory } from '@/services/LibraryFactory';
 import { isKavitaSentinel, realNumber, KAVITA_SPECIAL_VOLUME } from '@/services/kavitaSentinels';
+import { groupChaptersForDisplay, formatBadge, type ChapterRow } from '@/services/chapterGrouping';
 import { goBack } from '@/services/navigation';
 
 // Modular Components
@@ -90,19 +91,30 @@ function volumeLabel(volume: LibraryVolume): string | null {
   return n != null ? `Volume ${n}` : null;
 }
 
-/** Pick first unfinished chapter, or last one if all done. */
-function pickResumeChapter(volumes: LibraryVolume[]): { chapter: LibraryChapter; volume: LibraryVolume } | null {
-  const all = flatChapters(volumes);
-  if (all.length === 0) return null;
-  for (const item of all) {
-    // EPUB chapters often report pages=0 — any recorded progress means "opened",
-    // so treat them as done for resume purposes rather than always resuming at 1.
-    const pct = item.chapter.pages > 0
-      ? item.chapter.pagesRead / item.chapter.pages
-      : (item.chapter.pagesRead > 0 ? 1 : 0);
-    if (pct < 1) return item;
+/** Progress fraction for resume/row display — EPUBs with pages=0 count as
+ *  "opened" once any progress is recorded. */
+function chapterPct(chapter: LibraryChapter): number {
+  return chapter.pages > 0
+    ? chapter.pagesRead / chapter.pages
+    : (chapter.pagesRead > 0 ? 1 : 0);
+}
+
+/** Row progress = best progress across format variants (finishing the book in
+ *  any format counts as done). */
+function rowPct(row: ChapterRow): number {
+  return Math.max(...row.variants.map(v => chapterPct(v.chapter)));
+}
+
+/** Pick first unfinished row (opening its most-progressed variant), or the
+ *  last row's primary if everything is done. */
+function pickResumeRow(rows: ChapterRow[]): ChapterRow['primary'] | null {
+  if (rows.length === 0) return null;
+  for (const row of rows) {
+    if (rowPct(row) < 1) {
+      return row.variants.reduce((a, b) => chapterPct(a.chapter) >= chapterPct(b.chapter) ? a : b);
+    }
   }
-  return all[all.length - 1] ?? null;
+  return rows[rows.length - 1].variants[0];
 }
 
 // ── Description renderer — HTML on web, plain text on native ──────────────────
@@ -168,21 +180,22 @@ export default function SeriesDetailScreen() {
   const [saving, setSaving] = useState(false);
 
   const chapters = useMemo(() => (detail?.volumes ? flatChapters(detail.volumes) : []), [detail]);
+  // Collapse identical-file duplicates and merge format variants (epub+pdf…)
+  const rows = useMemo(() => groupChaptersForDisplay(chapters), [chapters]);
 
-  // For single-chapter EPUBs, fetch TOC to show actual chapters
+  // For single-book series, fetch TOC to show actual chapters
   // PDFs have actual page counts (100+), EPUBs typically have 0-1 pages per chapter
   useEffect(() => {
-    if (type !== 'kavita' || chapters.length !== 1) {
+    if (type !== 'kavita' || rows.length !== 1) {
       setTocEntries(null);
       return;
     }
-    
-    const chapter = chapters[0]?.chapter;
-    const chapterId = chapter?.id;
-    // Only fetch TOC for EPUB-style books (low page count)
-    // PDFs have many pages and don't need TOC fetching
-    if (!chapterId || tocLoading || (chapter?.pages || 0) > 10) return;
-    
+
+    // Prefer the EPUB variant for TOC — PDFs don't need it
+    const ref = rows[0].variants.find(v => v.chapter.format === 3) ?? rows[0].primary;
+    const chapterId = ref.chapter.id;
+    if (!chapterId || tocLoading || (ref.chapter?.pages || 0) > 10) return;
+
     setTocLoading(true);
     kavitaAPI.getBookToc(Number(chapterId))
       .then(toc => {
@@ -194,8 +207,8 @@ export default function SeriesDetailScreen() {
       })
       .catch(() => setTocEntries(null))
       .finally(() => setTocLoading(false));
-  }, [chapters, type]);
-  const resume = useMemo(() => (detail?.volumes ? pickResumeChapter(detail.volumes) : null), [detail]);
+  }, [rows, type]);
+  const resume = useMemo(() => pickResumeRow(rows), [rows]);
 
   const overallProgress = useMemo(() => {
     if (!detail?.volumes) return 0;
@@ -571,9 +584,10 @@ export default function SeriesDetailScreen() {
                 key={`toc-${index}`}
                 style={styles.chapterRow}
                 onPress={() => {
-                  // Open reader at specific TOC page
-                  if (chapters.length === 1) {
-                    const { chapter, volume } = chapters[0];
+                  // Open reader at specific TOC page (single-book series only)
+                  if (rows.length === 1) {
+                    const ref = rows[0].variants.find(v => v.chapter.format === 3) ?? rows[0].primary;
+                    const { chapter, volume } = ref;
                     router.push({
                       pathname: '/reader/epub',
                       params: {
@@ -599,33 +613,33 @@ export default function SeriesDetailScreen() {
                 </View>
               </TouchableOpacity>
             ))
-          ) : chapters.length === 0 ? (
+          ) : rows.length === 0 ? (
             <Text style={styles.noChapters}>No chapters found.</Text>
           ) : (
-            // Group chapters by volume for proper comic book structure
+            // Group display rows by volume for proper comic book structure
             (() => {
-              // Group by volume
-              const volumeGroups = new Map<string | number, { volume: LibraryVolume; chapters: typeof chapters }>();
-              chapters.forEach(({ chapter, volume }) => {
+              const volumeGroups = new Map<string | number, { volume: LibraryVolume; rows: ChapterRow[] }>();
+              rows.forEach((row) => {
+                const volume = row.primary.volume;
                 if (!volumeGroups.has(volume.id)) {
-                  volumeGroups.set(volume.id, { volume, chapters: [] });
+                  volumeGroups.set(volume.id, { volume, rows: [] });
                 }
-                volumeGroups.get(volume.id)!.chapters.push({ chapter, volume });
+                volumeGroups.get(volume.id)!.rows.push(row);
               });
 
               // Sort volumes by number
-              const sortedVolumes = Array.from(volumeGroups.values()).sort((a, b) => 
+              const sortedVolumes = Array.from(volumeGroups.values()).sort((a, b) =>
                 Number(a.volume.number) - Number(b.volume.number)
               );
 
-              return sortedVolumes.map(({ volume, chapters: volumeChapters }) => {
+              return sortedVolumes.map(({ volume, rows: volumeRows }) => {
                 const volLabel = volumeLabel(volume);
                 return (
                 <View key={volume.id}>
                   {/* Volume Header - only for real volume names/numbers */}
                   {volLabel && (
-                    <View style={{ 
-                      backgroundColor: colors.surface, 
+                    <View style={{
+                      backgroundColor: colors.surface,
                       paddingVertical: Spacing.sm,
                       paddingHorizontal: Spacing.md,
                       marginTop: Spacing.md,
@@ -634,8 +648,8 @@ export default function SeriesDetailScreen() {
                       borderLeftWidth: 3,
                       borderLeftColor: colors.accent,
                     }}>
-                      <Text style={{ 
-                        fontSize: Typography.sm, 
+                      <Text style={{
+                        fontSize: Typography.sm,
                         fontWeight: Typography.semibold,
                         color: colors.textPrimary,
                       }}>
@@ -643,17 +657,18 @@ export default function SeriesDetailScreen() {
                       </Text>
                     </View>
                   )}
-                  {/* Chapters in this volume */}
-                  {volumeChapters.map(({ chapter, volume: chVolume }) => {
-                    const chProgress = chapter.pages > 0 ? (chapter.pagesRead / chapter.pages) * 100 : 0;
-                    const chLabel = chapterLabel(chapter);
-                    const chSize = chapterSizeLabel(chapter);
+                  {/* Rows in this volume */}
+                  {volumeRows.map((row) => {
+                    const { chapter: primaryChapter, volume: chVolume } = row.primary;
+                    const chProgress = rowPct(row) * 100;
+                    const chLabel = chapterLabel(primaryChapter);
+                    const chSize = chapterSizeLabel(primaryChapter);
 
                     return (
                       <TouchableOpacity
-                        key={chapter.id}
+                        key={row.key}
                         style={styles.chapterRow}
-                        onPress={() => openChapter(chapter, chVolume)}
+                        onPress={() => openChapter(primaryChapter, chVolume)}
                         activeOpacity={0.75}
                       >
                         <View style={styles.chapterLeft}>
@@ -663,6 +678,20 @@ export default function SeriesDetailScreen() {
                               <Text style={styles.chapterPages}>{chSize}</Text>
                             )}
                           </View>
+                          {row.variants.length > 1 && (
+                            <View style={styles.formatBadgeRow}>
+                              {row.variants.map((v) => (
+                                <TouchableOpacity
+                                  key={v.chapter.id}
+                                  style={styles.formatBadge}
+                                  onPress={() => openChapter(v.chapter, v.volume)}
+                                  activeOpacity={0.7}
+                                >
+                                  <Text style={styles.formatBadgeText}>{formatBadge(v.chapter)}</Text>
+                                </TouchableOpacity>
+                              ))}
+                            </View>
+                          )}
                         </View>
                         <View style={styles.chapterRight}>
                           {chProgress > 0 && chProgress < 100 ? (
@@ -763,6 +792,9 @@ function makeStyles(c: ColorScheme) {
     chapterProgressTrack: { width: 60, height: 4, backgroundColor: c.progressTrack, borderRadius: Radius.full, overflow: 'hidden' as const },
     chapterProgressFill: { height: '100%' as any, backgroundColor: c.accent },
     chapterProgressText: { fontSize: 10, color: c.textSecondary },
+    formatBadgeRow: { flexDirection: 'row' as const, gap: Spacing.xs, marginTop: 4 },
+    formatBadge: { borderRadius: Radius.full, borderWidth: 1, borderColor: c.border, paddingHorizontal: Spacing.sm, paddingVertical: 2 },
+    formatBadgeText: { fontSize: Typography.xs, color: c.textSecondary, fontWeight: Typography.semibold as any },
     errorText: { fontSize: Typography.lg, color: c.textSecondary },
     backLink: { fontSize: Typography.base, color: c.accent, marginTop: Spacing.md },
     audiobookBanner: { marginTop: Spacing.md, borderRadius: Radius.md, borderWidth: 1, padding: Spacing.base },

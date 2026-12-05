@@ -50,6 +50,9 @@ export interface LibraryChapter {
   maxNumber?: number;
   /** Word count for reflowable formats where `pages` is only an estimate */
   wordCount?: number;
+  /** Server path of the chapter's primary file (Kavita only) — used to detect
+   *  duplicate files and format variants of the same book. */
+  filePath?: string;
 }
 
 export interface LibrarySeriesDetail {
