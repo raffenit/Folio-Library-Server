@@ -19,12 +19,13 @@ import { Ionicons } from '@expo/vector-icons';
 // Hooks & Services
 import { useLibraryItem } from '@/hooks/useLibraryItem';
 import { kavitaAPI, pickBestFile, BookTocEntry } from '@/services/kavitaAPI';
-import { LibraryVolume, LibraryChapter } from '@/services/LibraryProvider';
+import { LibraryVolume, LibraryChapter, LibrarySeriesDetail } from '@/services/LibraryProvider';
 import { useAudioPlayer } from '@/contexts/AudioPlayerContext';
 import { absAPI, ABSLibraryItem } from '@/services/audiobookshelfAPI';
 import { LibraryFactory } from '@/services/LibraryFactory';
 import { isKavitaSentinel, realNumber, KAVITA_SPECIAL_VOLUME } from '@/services/kavitaSentinels';
-import { groupChaptersForDisplay, formatBadge, type ChapterRow } from '@/services/chapterGrouping';
+import { groupChaptersForDisplay, formatBadge, type ChapterRef, type ChapterRow } from '@/services/chapterGrouping';
+import { normalizeSeriesName } from '@/services/seriesGrouping';
 import { goBack } from '@/services/navigation';
 
 // Modular Components
@@ -154,7 +155,7 @@ function DescriptionText({ html, expanded, style }: { html: string; expanded: bo
 export default function SeriesDetailScreen() {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
-  const { id, type = 'kavita' } = useLocalSearchParams<{ id: string; type: 'kavita' | 'abs' }>();
+  const { id, type = 'kavita', siblings } = useLocalSearchParams<{ id: string; type: 'kavita' | 'abs'; siblings?: string }>();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isLargeScreen = width >= 700;
@@ -170,6 +171,7 @@ export default function SeriesDetailScreen() {
   const [searchingAudiobook, setSearchingAudiobook] = useState(false);
   const [tocEntries, setTocEntries] = useState<BookTocEntry[] | null>(null);
   const [tocLoading, setTocLoading] = useState(false);
+  const [siblingDetails, setSiblingDetails] = useState<LibrarySeriesDetail[]>([]);
   const { play } = useAudioPlayer();
 
   // Inline editing state
@@ -179,9 +181,55 @@ export default function SeriesDetailScreen() {
   const [editAuthorValue, setEditAuthorValue] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const chapters = useMemo(() => (detail?.volumes ? flatChapters(detail.volumes) : []), [detail]);
+  // Format-variant sibling series (EPUB vs PDF of the same book are separate
+  // Kavita series). Ids come from the grid's `siblings` param, or are
+  // discovered by name+library when the page is opened another way.
+  useEffect(() => {
+    if (type !== 'kavita' || !detail) {
+      setSiblingDetails([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        let ids = (siblings ?? '').split(',').map(s => s.trim()).filter(Boolean);
+        if (ids.length === 0) {
+          const found = await kavitaAPI.searchSeriesByName(detail.name, 0, 50);
+          const norm = normalizeSeriesName(detail.name);
+          ids = (found ?? [])
+            .filter(s => s.id !== Number(id) && s.libraryId === detail.libraryId
+              && normalizeSeriesName(s.name) === norm)
+            .map(s => String(s.id));
+        }
+        const details = await Promise.all(
+          ids.slice(0, 10).map(sid =>
+            provider.getSeriesDetail(sid).catch(() => null)
+          )
+        );
+        if (!cancelled) setSiblingDetails(details.filter((d): d is LibrarySeriesDetail => !!d));
+      } catch {
+        if (!cancelled) setSiblingDetails([]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [type, detail?.id, detail?.name, detail?.libraryId, siblings, provider]);
+
+  // Chapters from this series plus any format-variant siblings, tagged with
+  // their owning series so the reader opens the right one.
+  const chapterRefs = useMemo<ChapterRef[]>(() => {
+    if (!detail?.volumes) return [];
+    const own = flatChapters(detail.volumes).map(r => ({ ...r, seriesId: detail.id }));
+    const sib = siblingDetails.flatMap(sd =>
+      flatChapters(sd.volumes ?? []).map(r => ({ ...r, seriesId: sd.id }))
+    );
+    return [...own, ...sib];
+  }, [detail, siblingDetails]);
+
   // Collapse identical-file duplicates and merge format variants (epub+pdf…)
-  const rows = useMemo(() => groupChaptersForDisplay(chapters), [chapters]);
+  const rows = useMemo(
+    () => groupChaptersForDisplay(chapterRefs, { mergeAcrossVolumes: siblingDetails.length > 0 }),
+    [chapterRefs, siblingDetails.length]
+  );
 
   // For single-book series, fetch TOC to show actual chapters
   // PDFs have actual page counts (100+), EPUBs typically have 0-1 pages per chapter
@@ -211,11 +259,14 @@ export default function SeriesDetailScreen() {
   const resume = useMemo(() => pickResumeRow(rows), [rows]);
 
   const overallProgress = useMemo(() => {
-    if (!detail?.volumes) return 0;
-    const totalPages = detail.volumes.reduce((s, v) => s + (v.pages || 0), 0);
-    const pagesRead = detail.volumes.reduce((s, v) => s + (v.pagesRead || 0), 0);
+    const volumes = [
+      ...(detail?.volumes ?? []),
+      ...siblingDetails.flatMap(s => s.volumes ?? []),
+    ];
+    const totalPages = volumes.reduce((s, v) => s + (v.pages || 0), 0);
+    const pagesRead = volumes.reduce((s, v) => s + (v.pagesRead || 0), 0);
     return totalPages > 0 ? Math.round((pagesRead / totalPages) * 100) : 0;
-  }, [detail]);
+  }, [detail, siblingDetails]);
 
   const coverUrl = useMemo(() => {
     if (!detail) return '';
@@ -263,11 +314,12 @@ export default function SeriesDetailScreen() {
     }
   };
 
-  function openChapter(chapter: LibraryChapter, volume: LibraryVolume) {
+  function openChapter(ref: ChapterRef) {
+    const { chapter, volume } = ref;
     const navParams = {
       chapterId: chapter.id,
       volumeId: volume.id,
-      seriesId: id,
+      seriesId: ref.seriesId ?? id,
       libraryId: detail?.libraryId,
       title: displayName,
     };
@@ -287,7 +339,7 @@ export default function SeriesDetailScreen() {
 
   function handleRead() {
     if (resume) {
-      openChapter(resume.chapter, resume.volume);
+      openChapter(resume);
     }
   }
 
@@ -593,7 +645,7 @@ export default function SeriesDetailScreen() {
                       params: {
                         chapterId: chapter.id,
                         volumeId: volume.id,
-                        seriesId: id,
+                        seriesId: ref.seriesId ?? id,
                         title: displayName,
                         page: entry.page,
                       }
@@ -659,7 +711,7 @@ export default function SeriesDetailScreen() {
                   )}
                   {/* Rows in this volume */}
                   {volumeRows.map((row) => {
-                    const { chapter: primaryChapter, volume: chVolume } = row.primary;
+                    const { chapter: primaryChapter } = row.primary;
                     const chProgress = rowPct(row) * 100;
                     const chLabel = chapterLabel(primaryChapter);
                     const chSize = chapterSizeLabel(primaryChapter);
@@ -668,7 +720,7 @@ export default function SeriesDetailScreen() {
                       <TouchableOpacity
                         key={row.key}
                         style={styles.chapterRow}
-                        onPress={() => openChapter(primaryChapter, chVolume)}
+                        onPress={() => openChapter(row.primary)}
                         activeOpacity={0.75}
                       >
                         <View style={styles.chapterLeft}>
@@ -684,7 +736,7 @@ export default function SeriesDetailScreen() {
                                 <TouchableOpacity
                                   key={v.chapter.id}
                                   style={styles.formatBadge}
-                                  onPress={() => openChapter(v.chapter, v.volume)}
+                                  onPress={() => openChapter(v)}
                                   activeOpacity={0.7}
                                 >
                                   <Text style={styles.formatBadgeText}>{formatBadge(v.chapter)}</Text>
