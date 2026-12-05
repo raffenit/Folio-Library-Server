@@ -24,7 +24,7 @@ import { useAudioPlayer } from '@/contexts/AudioPlayerContext';
 import { absAPI, ABSLibraryItem } from '@/services/audiobookshelfAPI';
 import { LibraryFactory } from '@/services/LibraryFactory';
 import { isKavitaSentinel, realNumber, KAVITA_SPECIAL_VOLUME } from '@/services/kavitaSentinels';
-import { groupChaptersForDisplay, formatBadge, type ChapterRef, type ChapterRow } from '@/services/chapterGrouping';
+import { groupChaptersForDisplay, formatBadge, flattenTocEntries, type ChapterRef, type ChapterRow } from '@/services/chapterGrouping';
 import { normalizeSeriesName } from '@/services/seriesGrouping';
 import { goBack } from '@/services/navigation';
 
@@ -106,16 +106,13 @@ function rowPct(row: ChapterRow): number {
   return Math.max(...row.variants.map(v => chapterPct(v.chapter)));
 }
 
-/** Pick first unfinished row (opening its most-progressed variant), or the
- *  last row's primary if everything is done. */
-function pickResumeRow(rows: ChapterRow[]): ChapterRow['primary'] | null {
+/** Pick first unfinished row, or the last row if everything is done. */
+function pickResumeRow(rows: ChapterRow[]): ChapterRow | null {
   if (rows.length === 0) return null;
   for (const row of rows) {
-    if (rowPct(row) < 1) {
-      return row.variants.reduce((a, b) => chapterPct(a.chapter) >= chapterPct(b.chapter) ? a : b);
-    }
+    if (rowPct(row) < 1) return row;
   }
-  return rows[rows.length - 1].variants[0];
+  return rows[rows.length - 1];
 }
 
 // ── Description renderer — HTML on web, plain text on native ──────────────────
@@ -239,10 +236,15 @@ export default function SeriesDetailScreen() {
       return;
     }
 
-    // Prefer the EPUB variant for TOC — PDFs don't need it
-    const ref = rows[0].variants.find(v => v.chapter.format === 3) ?? rows[0].primary;
-    const chapterId = ref.chapter.id;
-    if (!chapterId || tocLoading || (ref.chapter?.pages || 0) > 10) return;
+    // Only EPUBs have a jumpable outline — PDF page anchors aren't supported
+    // by the PDF reader, so don't fetch a TOC that can't be used.
+    const epubRef = rows[0].variants.find(v => v.chapter.format === 3);
+    if (!epubRef) {
+      setTocEntries(null);
+      return;
+    }
+    const chapterId = epubRef.chapter.id;
+    if (!chapterId || tocLoading) return;
 
     setTocLoading(true);
     kavitaAPI.getBookToc(Number(chapterId))
@@ -256,7 +258,21 @@ export default function SeriesDetailScreen() {
       .catch(() => setTocEntries(null))
       .finally(() => setTocLoading(false));
   }, [rows, type]);
-  const resume = useMemo(() => pickResumeRow(rows), [rows]);
+  const resumeRow = useMemo(() => pickResumeRow(rows), [rows]);
+  // Flattened TOC for single-file books — real chapters instead of one file row
+  const flatToc = useMemo(() => flattenTocEntries(tocEntries), [tocEntries]);
+  // Total words across rows; per row take the max across format variants so
+  // EPUB+PDF of the same book isn't double-counted.
+  const totalWords = useMemo(() => rows.reduce((sum, row) =>
+    sum + Math.max(...row.variants.map(v => v.chapter.wordCount ?? 0)), 0), [rows]);
+  // The variant "Read" opens: whichever has the most progress, ties broken
+  // by format preference (variants[0] is already sorted best-first).
+  const resume = useMemo<ChapterRef | null>(() => {
+    if (!resumeRow) return null;
+    return resumeRow.variants.reduce((a, b) =>
+      chapterPct(a.chapter) >= chapterPct(b.chapter) ? a : b
+    );
+  }, [resumeRow]);
 
   const overallProgress = useMemo(() => {
     const volumes = [
@@ -550,6 +566,29 @@ export default function SeriesDetailScreen() {
               </TouchableOpacity>
             </View>
 
+            {/* Format picker — shown when the resume position has multiple
+                formats (e.g. EPUB + PDF of the same book) */}
+            {resumeRow && resumeRow.variants.length > 1 && (
+              <View style={styles.formatRow}>
+                <Text style={styles.formatRowLabel}>Format:</Text>
+                {resumeRow.variants.map((v) => {
+                  const badge = formatBadge(v.chapter);
+                  if (!badge) return null;
+                  const active = resume?.chapter.id === v.chapter.id;
+                  return (
+                    <TouchableOpacity
+                      key={v.chapter.id}
+                      style={[styles.formatChip, active && styles.formatChipActive]}
+                      onPress={() => openChapter(v)}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={[styles.formatChipText, active && styles.formatChipTextActive]}>{badge}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
             {/* Audiobook Available Banner */}
             {matchingAudiobook && (
               <TouchableOpacity 
@@ -621,6 +660,13 @@ export default function SeriesDetailScreen() {
                 <Text style={styles.progressPct}>{overallProgress}%</Text>
               </View>
             )}
+
+            {/* Word count */}
+            {totalWords > 0 && (
+              <Text style={styles.wordCount}>
+                {totalWords.toLocaleString()} words
+              </Text>
+            )}
           </View>
         </View>
 
@@ -629,36 +675,30 @@ export default function SeriesDetailScreen() {
           <Text style={styles.chaptersHeader}>Chapters</Text>
           {tocLoading ? (
             <ActivityIndicator color={colors.accent} />
-          ) : tocEntries && tocEntries.length > 0 ? (
-            // Show TOC entries for single-chapter EPUBs
-            tocEntries.map((entry, index) => (
+          ) : flatToc.length > 0 ? (
+            // Real chapter list for single-file books — jump to the section
+            flatToc.map((entry, index) => (
               <TouchableOpacity
                 key={`toc-${index}`}
-                style={styles.chapterRow}
+                style={[styles.chapterRow, { paddingLeft: Spacing.md + entry.depth * Spacing.lg }]}
                 onPress={() => {
-                  // Open reader at specific TOC page (single-book series only)
-                  if (rows.length === 1) {
-                    const ref = rows[0].variants.find(v => v.chapter.format === 3) ?? rows[0].primary;
-                    const { chapter, volume } = ref;
-                    router.push({
-                      pathname: '/reader/epub',
-                      params: {
-                        chapterId: chapter.id,
-                        volumeId: volume.id,
-                        seriesId: ref.seriesId ?? id,
-                        title: displayName,
-                        page: entry.page,
-                      }
-                    });
-                  }
+                  const ref = rows[0].variants.find(v => v.chapter.format === 3) ?? rows[0].primary;
+                  const { chapter, volume } = ref;
+                  router.push({
+                    pathname: '/reader/epub',
+                    params: {
+                      chapterId: chapter.id,
+                      volumeId: volume.id,
+                      seriesId: ref.seriesId ?? id,
+                      title: displayName,
+                      page: entry.page,
+                    }
+                  });
                 }}
                 activeOpacity={0.75}
               >
                 <View style={styles.chapterLeft}>
-                  <Text style={styles.chapterNum}>{entry.title}</Text>
-                  <View style={styles.chapterMeta}>
-                    <Text style={styles.chapterPages}>Page {entry.page}</Text>
-                  </View>
+                  <Text style={styles.chapterNum} numberOfLines={1}>{entry.title}</Text>
                 </View>
                 <View style={styles.chapterRight}>
                   <Ionicons name="play-circle-outline" size={20} color={colors.textMuted} />
@@ -827,10 +867,17 @@ function makeStyles(c: ColorScheme) {
     progressTrack: { flex: 1, height: 4, backgroundColor: c.progressTrack, borderRadius: Radius.full, overflow: 'hidden' as const },
     progressFill: { height: '100%' as any, backgroundColor: c.accent },
     progressPct: { fontSize: Typography.sm, color: c.textSecondary },
+    wordCount: { fontSize: Typography.sm, color: c.textSecondary, marginTop: Spacing.xs },
     readButtonContainer: { flexDirection: 'row' as const, gap: Spacing.sm, marginTop: Spacing.sm },
     readButton: { flex: 1, flexDirection: 'row' as const, backgroundColor: c.accent, borderRadius: Radius.md, paddingVertical: Spacing.base + 2, alignItems: 'center' as const, justifyContent: 'center' as const },
     readButtonText: { fontSize: Typography.md, fontWeight: Typography.bold as any, color: c.textOnAccent },
     editBtn: { width: 52, backgroundColor: c.surface, borderRadius: Radius.md, borderWidth: 1, borderColor: c.border, alignItems: 'center' as const, justifyContent: 'center' as const },
+    formatRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: Spacing.sm, marginTop: Spacing.sm, flexWrap: 'wrap' as const },
+    formatRowLabel: { fontSize: Typography.sm, color: c.textSecondary },
+    formatChip: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs, borderRadius: Radius.full, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
+    formatChipActive: { borderColor: c.accent, backgroundColor: c.accentSoft },
+    formatChipText: { fontSize: Typography.sm, fontWeight: Typography.medium as any, color: c.textSecondary },
+    formatChipTextActive: { color: c.accent },
     chaptersSection: { paddingHorizontal: Spacing.base, paddingTop: Spacing.xl, gap: 2 },
     chaptersHeader: { fontSize: Typography.lg, fontWeight: Typography.bold as any, color: c.textPrimary, marginBottom: Spacing.md },
     noChapters: { fontSize: Typography.base, color: c.textMuted },

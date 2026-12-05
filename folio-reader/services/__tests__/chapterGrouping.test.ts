@@ -1,4 +1,4 @@
-import { groupChaptersForDisplay, formatBadge, ChapterRef } from '../chapterGrouping';
+import { groupChaptersForDisplay, formatBadge, flattenTocEntries, ChapterRef } from '../chapterGrouping';
 import { LibraryChapter, LibraryVolume } from '../LibraryProvider';
 
 function vol(id: number): LibraryVolume {
@@ -164,5 +164,51 @@ describe('formatBadge', () => {
     expect(formatBadge(ch({ id: 1, format: 1 }))).toBe('CBZ');
     expect(formatBadge(ch({ id: 1, format: 9 }))).toBe('MOBI');
     expect(formatBadge(ch({ id: 1, format: 0 }))).toBe('');
+  });
+});
+
+describe('flattenTocEntries', () => {
+  it('returns empty for null/empty input', () => {
+    expect(flattenTocEntries(null)).toEqual([]);
+    expect(flattenTocEntries([])).toEqual([]);
+    expect(flattenTocEntries(undefined)).toEqual([]);
+  });
+
+  it('unwraps a single artificial root so "main" is not shown', () => {
+    const out = flattenTocEntries([
+      { title: 'main', page: 0, children: [
+        { title: 'Chapter 1', page: 1 },
+        { title: 'Chapter 2', page: 2 },
+      ]},
+    ]);
+    expect(out.map(e => e.title)).toEqual(['Chapter 1', 'Chapter 2']);
+    expect(out.every(e => e.depth === 0)).toBe(true);
+  });
+
+  it('flattens nested children with increasing depth', () => {
+    const out = flattenTocEntries([
+      { title: 'Part 1', page: 1, children: [
+        { title: 'Ch 1', page: 2 },
+        { title: 'Ch 2', page: 3, children: [
+          { title: 'Section A', page: 4 },
+        ]},
+      ]},
+      { title: 'Part 2', page: 10 },
+    ]);
+    expect(out).toEqual([
+      { title: 'Part 1', page: 1, depth: 0 },
+      { title: 'Ch 1', page: 2, depth: 1 },
+      { title: 'Ch 2', page: 3, depth: 1 },
+      { title: 'Section A', page: 4, depth: 2 },
+      { title: 'Part 2', page: 10, depth: 0 },
+    ]);
+  });
+
+  it('keeps multiple top-level entries as-is', () => {
+    const out = flattenTocEntries([
+      { title: 'A', page: 1 },
+      { title: 'B', page: 2, children: [{ title: 'B1', page: 3 }] },
+    ]);
+    expect(out.map(e => `${e.title}@${e.depth}`)).toEqual(['A@0', 'B@0', 'B1@1']);
   });
 });

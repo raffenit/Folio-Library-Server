@@ -181,6 +181,15 @@ function handleProxy(req, res) {
       if (contentType.startsWith('image/')) {
         headers['Cache-Control'] = 'public, max-age=3600';
       }
+      // Kavita's reader endpoints send Content-Disposition: attachment plus
+      // frame-blocking headers (X-Frame-Options / CSP frame-ancestors 'none'),
+      // which makes browsers download the file instead of rendering it in the
+      // reader iframe. Strip them so PDFs/CBZ pages display inline.
+      if (target.path && target.path.startsWith('/api/Reader/')) {
+        delete headers['content-disposition'];
+        delete headers['x-frame-options'];
+        delete headers['content-security-policy'];
+      }
       res.writeHead(proxyRes.statusCode, headers);
       proxyRes.pipe(res);
     }
