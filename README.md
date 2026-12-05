@@ -126,6 +126,7 @@ One-time install on the server, from the stack checkout:
 sudo deploy/install-autodeploy.sh        # optional interval argument, e.g. 2min
 journalctl -u folio-autodeploy -f        # watch deploys
 sudo systemctl start folio-autodeploy    # deploy now instead of waiting
+./deploy.sh                              # same thing by hand, no sudo/systemd needed
 ```
 
 `deploy/folio-autodeploy.sh` fetches over public HTTPS, so no SSH keys are needed, and runs git as the checkout's owner. It skips the deploy if the checkout is on another branch, has uncommitted changes to tracked files, or has local commits. A failed build is retried on the next run.
