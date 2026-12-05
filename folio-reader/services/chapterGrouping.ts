@@ -1,4 +1,5 @@
 import { LibraryChapter, LibraryVolume } from './LibraryProvider';
+import { BookTocEntry } from './kavitaAPI';
 
 /** A chapter paired with the volume it belongs to (as produced by flatChapters). */
 export interface ChapterRef {
@@ -174,4 +175,34 @@ export function formatBadge(chapter: LibraryChapter): string {
     case 9: return 'MOBI';
     default: return '';
   }
+}
+
+export interface FlatTocEntry {
+  title: string;
+  page: number;
+  /** Nesting depth for indentation — 0 = top level */
+  depth: number;
+}
+
+/**
+ * Flatten a nested book TOC into display rows. Kavita wraps real entries
+ * under a single artificial root (e.g. "main") — when the top level is just
+ * one wrapper with children, its children become the top level so the list
+ * doesn't show a meaningless "main" row.
+ */
+export function flattenTocEntries(entries: BookTocEntry[] | null | undefined): FlatTocEntry[] {
+  if (!entries?.length) return [];
+  let top = entries;
+  if (top.length === 1 && top[0].children?.length) {
+    top = top[0].children;
+  }
+  const out: FlatTocEntry[] = [];
+  const walk = (list: BookTocEntry[], depth: number) => {
+    for (const e of list) {
+      out.push({ title: e.title, page: e.page, depth });
+      if (e.children?.length) walk(e.children, depth + 1);
+    }
+  };
+  walk(top, 0);
+  return out;
 }
