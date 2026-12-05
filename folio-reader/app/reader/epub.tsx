@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, StatusBar, Platform,
+  Modal, ScrollView,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { kavitaAPI, BookTocEntry, ChapterInfo } from '../../services/kavitaAPI';
@@ -22,7 +23,35 @@ function getStorageKey(key: string): string {
 const STORAGE_KEY_FONT_SIZE = {
   get KEY() { return getStorageKey(BASE_STORAGE_KEY_FONT_SIZE); }
 };
+const BASE_STORAGE_KEY_WORD_COUNTS = 'folio_epub_word_counts';
+const STORAGE_KEY_WORD_COUNTS = {
+  get KEY() { return getStorageKey(BASE_STORAGE_KEY_WORD_COUNTS); }
+};
+
+// A full-page illustration ≈ one page of prose (~250 words). Counting media
+// keeps progress meaningful for image-heavy books (art, photography, kids).
+const MEDIA_WORD_EQUIVALENT = 250;
+
+/** The nav document's root node is usually a "Table of Contents" wrapper
+ *  spanning page 0 → first section; it isn't a real section. */
+function isTocRootEntry(e: BookTocEntry): boolean {
+  return e.page === 0 && (e.children?.length ?? 0) > 0 &&
+    (e.title ?? '').trim().toLowerCase() === 'table of contents';
+}
+
+/** Rough content units for one rendered book page: words + weighted media. */
+function countContentUnits(html: string): number {
+  const withoutScripts = html.replace(/<script[\s\S]*?<\/script>/gi, ' ');
+  const media = (withoutScripts.match(/<(img|svg|video|audio|object|embed)\b/gi) || []).length;
+  const text = withoutScripts
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&[a-z#0-9]+;/gi, ' ');
+  const words = text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
+  return words + media * MEDIA_WORD_EQUIVALENT;
+}
 import { useTheme } from '../../contexts/ThemeContext';
+import { Spacing, Radius } from '../../constants/theme';
 import { useAudioPlayer } from '../../contexts/AudioPlayerContext';
 import { MINI_PLAYER_COMPACT_TOTAL_HEIGHT } from '../../components/MiniPlayer';
 import { Ionicons } from '@expo/vector-icons';
@@ -61,12 +90,20 @@ function buildPageHtml(rawHtml: string, { serverUrl, chapterId, apiKey, fontFami
 
   const base = `${serverUrl}/api/Book/${chapterId}`;
 
+  // Kavita embeds its own apiKey in absolute resource URLs. Appending ours
+  // too produces a duplicate apiKey param, which Kavita's auth rejects (401).
+  const withApiKey = (url: string): string => {
+    const stripped = url.replace(/apiKey=[^&]*&?/i, '').replace(/[?&]$/, '');
+    return `${stripped}${stripped.includes('?') ? '&' : '?'}apiKey=${apiKey}`;
+  };
+
   // Rewrite resource URLs to absolute Kavita URLs with apiKey.
   // Kavita emits two URL formats depending on version:
   //   1. Relative:       src="book-resources?file=cover.jpeg"
   //   2. Absolute-path:  src="/api/Book/184/book-resources?file=cover.jpeg"
-  // Both need the server host prepended and apiKey appended so the browser
-  // can authenticate the request.
+  //   3. Protocol-relative with embedded key: src="//host:port/api/book/184/book-resources?apiKey=...&file=..."
+  // All need the server host normalized and exactly one apiKey param so the
+  // browser can authenticate the request.
   const rewriteUrl = (path: string): string => {
     let absolute: string;
     if (path.startsWith('http')) {
@@ -86,8 +123,7 @@ function buildPageHtml(rawHtml: string, { serverUrl, chapterId, apiKey, fontFami
       // Relative (book-resources?... or ./book-resources?...) — prepend base
       absolute = `${base}/${path.replace(/^\.\//, '')}`;
     }
-    const sep = absolute.includes('?') ? '&' : '?';
-    return `${absolute}${sep}apiKey=${apiKey}`;
+    return withApiKey(absolute);
   };
 
   const cleanContent = rawContent
@@ -99,11 +135,7 @@ function buildPageHtml(rawHtml: string, { serverUrl, chapterId, apiKey, fontFami
     // Pass 2: absolute-path /api/ URLs in src/href (catches other API assets)
     .replace(
       /((?:src|href)\s*=\s*)(["'])(\/api\/[^"']+)\2/gi,
-      (_m, attr, quote, path) => {
-        const absolute = `${serverUrl}${path}`;
-        const sep = absolute.includes('?') ? '&' : '?';
-        return `${attr}${quote}${absolute}${sep}apiKey=${apiKey}${quote}`;
-      }
+      (_m, attr, quote, path) => `${attr}${quote}${withApiKey(`${serverUrl}${path}`)}${quote}`
     );
 
   return `<!DOCTYPE html>
@@ -285,6 +317,9 @@ export default function EpubReaderScreen() {
   const [iframeFocused, setIframeFocused] = useState(false);
   const [toc, setToc] = useState<BookTocEntry[]>([]);
   const [chapterTitle, setChapterTitle] = useState<string | null>(null);
+  const [unitCounts, setUnitCounts] = useState<number[] | null>(null);
+  const [seriesChapters, setSeriesChapters] = useState<{ id: number; weight: number; frac: number }[] | null>(null);
+  const [tocOpen, setTocOpen] = useState(false);
   const chapterInfoRef = useRef<ChapterInfo | null>(null);
 
   currentPageRef.current = currentPage;
@@ -384,6 +419,119 @@ export default function EpubReaderScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapterId]);
 
+  // Content-based progress: Kavita "pages" for EPUBs are large fluid chunks, so
+  // page-fraction is a poor progress signal. Count content units per chunk once in
+  // the background and cache; display-only — Kavita still stores page progress.
+  useEffect(() => {
+    if (!totalPages || totalPages <= 0) return;
+    let cancelled = false;
+    const key = `${STORAGE_KEY_WORD_COUNTS.KEY}.${chapterId}`;
+    (async () => {
+      try {
+        const cached = await storage.getItem(key);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed?.counts) && parsed.counts.length === totalPages) {
+            if (!cancelled) setUnitCounts(parsed.counts);
+            return;
+          }
+        }
+      } catch { /* fall through to fetch */ }
+      const counts: number[] = [];
+      for (let p = 0; p < totalPages; p++) {
+        if (cancelled) return;
+        try {
+          counts.push(countContentUnits(await kavitaAPI.getBookPage(chapterId, p)));
+        } catch {
+          counts.push(0);
+        }
+        if (p % 4 === 3) await new Promise(r => setTimeout(r, 60));
+      }
+      storage.setItem(key, JSON.stringify({ counts })).catch(() => {});
+      if (!cancelled) setUnitCounts(counts);
+    })();
+    return () => { cancelled = true; };
+  }, [chapterId, totalPages]);
+
+  // Approximate percent consumed: whole chunks before currentPage plus a
+  // visual-page fraction of the current chunk.
+  const contentPct = useMemo(() => {
+    if (!unitCounts?.length) return null;
+    const total = unitCounts.reduce((a, b) => a + b, 0);
+    if (total <= 0) return null;
+    let read = 0;
+    for (let i = 0; i < currentPage && i < unitCounts.length; i++) read += unitCounts[i];
+    const within = Math.min(1, (visualPage + 1) / Math.max(totalVisualPages, 1));
+    read += (unitCounts[currentPage] ?? 0) * within;
+    return Math.max(0, Math.min(100, Math.round((read / total) * 100)));
+  }, [unitCounts, currentPage, visualPage, totalVisualPages]);
+
+  // Book-level progress: weight every chapter in the series by content size
+  // (word count, or page estimate for fixed formats) and fraction-read —
+  // precise content-% for the open chapter, Kavita progress for the rest.
+  useEffect(() => {
+    const sid = params.seriesId != null ? Number(params.seriesId) : NaN;
+    if (!Number.isFinite(sid)) return;
+    let cancelled = false;
+    kavitaAPI.getSeriesDetail(sid)
+      .then(detail => {
+        if (cancelled || !detail?.volumes) return;
+        const list: { id: number; weight: number; frac: number }[] = [];
+        for (const vol of detail.volumes) {
+          for (const ch of vol.chapters ?? []) {
+            const wc = ch.wordCount ?? 0;
+            const weight = wc > 0 ? wc : (ch.pages > 0 ? ch.pages * MEDIA_WORD_EQUIVALENT : 0);
+            if (weight <= 0) continue;
+            let frac = 0;
+            if (ch.pages > 0) frac = Math.min(1, (ch.pagesRead ?? 0) / ch.pages);
+            else if ((ch.pagesRead ?? 0) > 0) frac = 1;
+            list.push({ id: ch.id, weight, frac });
+          }
+        }
+        if (!cancelled) setSeriesChapters(list);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [params.seriesId]);
+
+  const bookPct = useMemo(() => {
+    if (!seriesChapters?.length) return null;
+    let total = 0, read = 0;
+    for (const ch of seriesChapters) {
+      total += ch.weight;
+      const frac = ch.id === chapterId && contentPct != null ? contentPct / 100 : ch.frac;
+      read += ch.weight * frac;
+    }
+    return total > 0 ? Math.round((read / total) * 100) : null;
+  }, [seriesChapters, chapterId, contentPct]);
+
+  // Position within the series' chapter list ("Part 1 of 2") — covers
+  // unnumbered files like Kavita's EPUB halves that have no chapter number.
+  const partLabel = useMemo(() => {
+    if (!seriesChapters?.length) return null;
+    const idx = seriesChapters.findIndex(c => c.id === chapterId);
+    return idx >= 0 ? `Part ${idx + 1} of ${seriesChapters.length}` : null;
+  }, [seriesChapters, chapterId]);
+
+  // Flattened TOC for the outline browser (indent via depth).
+  const tocFlat = useMemo(() => {
+    const out: { title: string; page: number; depth: number }[] = [];
+    const walk = (entries: BookTocEntry[], depth: number) => {
+      for (const e of entries) {
+        // The "Table of Contents" wrapper isn't a section — splice its
+        // children into the current level instead of indenting them.
+        if (isTocRootEntry(e)) {
+          if (e.children?.length) walk(e.children, depth);
+          continue;
+        }
+        out.push({ title: e.title, page: e.page, depth });
+        if (e.children?.length) walk(e.children, depth + 1);
+      }
+    };
+    walk(toc, 0);
+    return out;
+  }, [toc]);
+
   // Track reading session for stats
   useEffect(() => {
     let sessionId: string | null = null;
@@ -417,7 +565,9 @@ export default function EpubReaderScreen() {
     };
   }, [chapterId, params.title, audioPlaying]);
 
-  // Flatten nested TOC entries and find the title for the current page
+  // Flatten nested TOC entries and find the title for the current page.
+  // The nav root "Table of Contents" wrapper is excluded — it would label
+  // all front matter (cover, title page, the actual TOC) as "Table of Contents".
   const currentSectionTitle = (() => {
     if (!toc.length) return null;
     const flat: BookTocEntry[] = [];
@@ -428,7 +578,10 @@ export default function EpubReaderScreen() {
       }
     };
     walk(toc);
-    const sorted = flat.slice().sort((a, b) => a.page - b.page);
+    const sorted = flat.filter(e => !isTocRootEntry(e)).sort((a, b) => a.page - b.page);
+    if (!sorted.length) return null;
+    // Pages before the first real section (cover, title page) have no label.
+    if (currentPage < sorted[0].page) return null;
     let match = sorted[0];
     for (const entry of sorted) {
       if (entry.page <= currentPage) match = entry;
@@ -514,7 +667,9 @@ export default function EpubReaderScreen() {
               <Text style={styles.headerSubtitle} numberOfLines={1}>{currentSectionTitle}</Text>
             )}
           </View>
-          <View style={{ width: 24 }} />
+          <TouchableOpacity onPress={() => setTocOpen(true)} style={{ padding: 6 }} hitSlop={8}>
+            <Ionicons name="list-outline" size={22} color={colors.textPrimary} />
+          </TouchableOpacity>
         </View>
       )}
 
@@ -605,7 +760,11 @@ export default function EpubReaderScreen() {
             {/* Tap the center to re-focus arrow key navigation into the reader */}
             <TouchableOpacity onPress={focusIframe} style={{ alignItems: 'center' }}>
               <Text style={{ color: colors.textSecondary, fontSize: 11, marginBottom: 2 }}>
-                Page {visualPage + 1} of {totalVisualPages}
+                {[
+                  partLabel,
+                  contentPct != null ? `Ch. ${contentPct}%` : null,
+                  bookPct != null ? `Book ${bookPct}%` : null,
+                ].filter(Boolean).join(' · ')}
               </Text>
               <Text style={{ color: colors.textPrimary, fontWeight: 'bold', fontSize: 13 }} numberOfLines={1}>
                 {currentSectionTitle ?? (totalPages > 0
@@ -635,6 +794,72 @@ export default function EpubReaderScreen() {
       {!barsVisible && (
         <View style={{ height: audioPlaying ? MINI_PLAYER_COMPACT_TOTAL_HEIGHT : 0 }} />
       )}
+
+      {/* TOC outline — tap a section to jump to its chunk */}
+      <Modal visible={tocOpen} transparent animationType="fade" onRequestClose={() => setTocOpen(false)}>
+        <TouchableOpacity
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: Spacing.lg }}
+          activeOpacity={1}
+          onPress={() => setTocOpen(false)}
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => {}}
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              maxHeight: '70%',
+              backgroundColor: colors.surface,
+              borderRadius: Radius.lg,
+              borderWidth: 1,
+              borderColor: colors.border,
+              overflow: 'hidden',
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+              <Text style={{ flex: 1, fontSize: 16, fontWeight: 'bold', color: colors.textPrimary }}>Contents</Text>
+              <TouchableOpacity onPress={() => setTocOpen(false)}>
+                <Ionicons name="close" size={20} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView>
+              {tocFlat.length === 0 ? (
+                <Text style={{ padding: Spacing.lg, color: colors.textMuted, fontSize: 14, textAlign: 'center' }}>
+                  No table of contents
+                </Text>
+              ) : (
+                tocFlat.map((e, i) => {
+                  const active = e.title === currentSectionTitle;
+                  return (
+                    <TouchableOpacity
+                      key={i}
+                      onPress={() => { setTocOpen(false); loadPage(e.page); }}
+                      style={{
+                        paddingVertical: 10,
+                        paddingHorizontal: Spacing.md,
+                        paddingLeft: Spacing.md + e.depth * 18,
+                        backgroundColor: active ? colors.accentSoft : 'transparent',
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          fontSize: 14,
+                          color: active ? colors.accent : colors.textPrimary,
+                          fontWeight: active ? 'bold' : 'regular',
+                        }}
+                      >
+                        {e.title}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }

@@ -1,6 +1,6 @@
 import { getCoverToken } from './coverVersion';
 import { stripDataUrlPrefix } from './coverImage';
-import { withEditLocks, withSeriesEditLocks } from './kavitaMetadataLocks';
+import { withEditLocks, withSeriesEditLocks, preUnlockFlags } from './kavitaMetadataLocks';
 import axios, { AxiosInstance } from 'axios';
 import { Platform } from 'react-native';
 import { KAVITA_ENDPOINTS, tryEndpoints } from '../config/kavitaEndpoints';
@@ -1196,7 +1196,14 @@ class KavitaAPI {
     // files unless the field is locked, so an edit (e.g. removing a genre)
     // reverts on the next scan. Lock every field this update changes.
     const previous = await this.getSeriesMetadata(metadata.seriesId ?? metadata.id);
-    await this.client.post('/api/Series/metadata', { seriesMetadata: withEditLocks(metadata, previous) });
+    const payload = withEditLocks(metadata, previous);
+    // Kavita silently discards new values for fields whose lock is already
+    // set, so a locked field being edited must be unlocked before the update.
+    const unlock = preUnlockFlags(metadata, previous);
+    if (Object.keys(unlock).length > 0) {
+      await this.client.post('/api/Series/metadata', { seriesMetadata: { ...payload, ...unlock } });
+    }
+    await this.client.post('/api/Series/metadata', { seriesMetadata: payload });
     this.invalidateFilteredCache();
   }
 

@@ -41,18 +41,56 @@ function scalar(value: unknown): string {
   return value == null ? '' : String(value).trim();
 }
 
+/** Names of metadata fields whose value differs between `next` and `previous`. */
+function changedFields(next: SeriesMetadata, prev: SeriesMetadata): Set<string> {
+  const changed = new Set<string>();
+  for (const field of Object.keys(LIST_LOCKS) as ListField[]) {
+    if (field in next && titleSet(next[field] as Named[]) !== titleSet(prev[field] as Named[])) {
+      changed.add(field);
+    }
+  }
+  for (const field of Object.keys(SCALAR_LOCKS) as ScalarField[]) {
+    if (field in next && scalar(next[field]) !== scalar(prev[field])) {
+      changed.add(field);
+    }
+  }
+  return changed;
+}
+
 /** Copy of `next` with lock flags set for every field that differs from `previous`. Existing locks are kept. */
 export function withEditLocks(next: SeriesMetadata, previous: SeriesMetadata | null): SeriesMetadata & MetadataLocks {
   const prev = (previous ?? {}) as SeriesMetadata & MetadataLocks;
   const out = { ...next } as SeriesMetadata & MetadataLocks;
-  const lock = (key: string, changed: boolean) => {
-    if (changed || prev[key] || out[key]) out[key] = true;
+  const changed = changedFields(next, prev);
+  const lock = (key: string, field: string) => {
+    if (changed.has(field) || prev[key] || out[key]) out[key] = true;
   };
   for (const [field, key] of Object.entries(LIST_LOCKS) as [ListField, string][]) {
-    lock(key, field in next && titleSet(next[field] as Named[]) !== titleSet(prev[field] as Named[]));
+    lock(key, field);
   }
   for (const [field, key] of Object.entries(SCALAR_LOCKS) as [ScalarField, string][]) {
-    lock(key, field in next && scalar(next[field]) !== scalar(prev[field]));
+    lock(key, field);
+  }
+  return out;
+}
+
+/**
+ * Lock flags that must be sent as `false` ahead of a metadata update.
+ *
+ * Kavita ignores incoming values for fields whose lock is already set — the
+ * POST returns 200 but the value is discarded. So when a manual edit changes
+ * a locked field, the field must be unlocked first (value + lock=false in one
+ * call), then re-locked by the normal update.
+ */
+export function preUnlockFlags(next: SeriesMetadata, previous: SeriesMetadata | null): MetadataLocks {
+  const prev = (previous ?? {}) as SeriesMetadata & MetadataLocks;
+  const out: MetadataLocks = {};
+  const changed = changedFields(next, prev);
+  for (const [field, key] of [
+    ...Object.entries(LIST_LOCKS),
+    ...Object.entries(SCALAR_LOCKS),
+  ] as [string, string][]) {
+    if (prev[key] && changed.has(field)) out[key] = false;
   }
   return out;
 }

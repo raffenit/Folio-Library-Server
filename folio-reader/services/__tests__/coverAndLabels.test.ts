@@ -3,7 +3,7 @@ import { stripDataUrlPrefix, sniffImageMime, needsTranscode, dataUrlMime } from 
 import { bumpCoverVersion, getCoverToken, getCoverVersion } from '../coverVersion';
 import { goBack } from '../navigation';
 
-import { withEditLocks, withSeriesEditLocks } from '../kavitaMetadataLocks';
+import { withEditLocks, withSeriesEditLocks, preUnlockFlags } from '../kavitaMetadataLocks';
 
 const b64 = (bytes: string) => Buffer.from(bytes, 'binary').toString('base64');
 const JPEG = b64('\xFF\xD8\xFF\xE0' + '\0'.repeat(20));
@@ -104,6 +104,36 @@ describe('withEditLocks', () => {
     const out = withEditLocks({ ...base, summary: 'New', writers: [] }, base);
     expect(out.summaryLocked).toBe(true);
     expect(out.writerLocked).toBe(true);
+  });
+});
+
+describe('preUnlockFlags', () => {
+  const base = {
+    id: 1, seriesId: 1, summary: 'S',
+    genres: [{ id: 5, title: 'Fiction' }], tags: [], writers: [{ id: 1, name: 'A' }],
+  };
+
+  it('flags a locked field whose value is changing', () => {
+    const prev = { ...base, writerLocked: true } as any;
+    const next = { ...base, writers: [{ id: 0, name: 'B' }] };
+    expect(preUnlockFlags(next, prev)).toEqual({ writerLocked: false });
+  });
+
+  it('does not flag unlocked fields or unchanged locked fields', () => {
+    const prev = { ...base, writerLocked: true, summaryLocked: true } as any;
+    // writers change but field is unlocked; summary locked but unchanged
+    const unlockedPrev = { ...base, summaryLocked: true } as any;
+    expect(preUnlockFlags({ ...base, writers: [] }, unlockedPrev)).toEqual({});
+    expect(preUnlockFlags(base, prev)).toEqual({});
+  });
+
+  it('flags scalar locked fields (summary) when changed', () => {
+    const prev = { ...base, summaryLocked: true } as any;
+    expect(preUnlockFlags({ ...base, summary: 'New' }, prev)).toEqual({ summaryLocked: false });
+  });
+
+  it('returns empty when there is no previous metadata', () => {
+    expect(preUnlockFlags(base, null)).toEqual({});
   });
 });
 
