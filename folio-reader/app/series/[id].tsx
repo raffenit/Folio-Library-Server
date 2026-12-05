@@ -265,14 +265,27 @@ export default function SeriesDetailScreen() {
   // EPUB+PDF of the same book isn't double-counted.
   const totalWords = useMemo(() => rows.reduce((sum, row) =>
     sum + Math.max(...row.variants.map(v => v.chapter.wordCount ?? 0)), 0), [rows]);
-  // The variant "Read" opens: whichever has the most progress, ties broken
-  // by format preference (variants[0] is already sorted best-first).
+  // The variant "Read" opens by default: whichever has the most progress.
+  // On a fresh book (no progress anywhere) prefer EPUB — the reflowable
+  // reader beats the PDF iframe.
   const resume = useMemo<ChapterRef | null>(() => {
     if (!resumeRow) return null;
-    return resumeRow.variants.reduce((a, b) =>
+    const best = resumeRow.variants.reduce((a, b) =>
       chapterPct(a.chapter) >= chapterPct(b.chapter) ? a : b
     );
+    if (chapterPct(best.chapter) === 0) {
+      const epub = resumeRow.variants.find(v => v.chapter.format === 3);
+      if (epub) return epub;
+    }
+    return best;
   }, [resumeRow]);
+
+  // Format chips select which variant "Read" opens — they don't navigate.
+  const [formatPick, setFormatPick] = useState<number | string | null>(null);
+  const readTarget = useMemo<ChapterRef | null>(() => {
+    if (!resumeRow) return null;
+    return resumeRow.variants.find(v => v.chapter.id === formatPick) ?? resume;
+  }, [resumeRow, formatPick, resume]);
 
   const overallProgress = useMemo(() => {
     const volumes = [
@@ -354,8 +367,8 @@ export default function SeriesDetailScreen() {
   }
 
   function handleRead() {
-    if (resume) {
-      openChapter(resume);
+    if (readTarget) {
+      openChapter(readTarget);
     }
   }
 
@@ -574,12 +587,12 @@ export default function SeriesDetailScreen() {
                 {resumeRow.variants.map((v) => {
                   const badge = formatBadge(v.chapter);
                   if (!badge) return null;
-                  const active = resume?.chapter.id === v.chapter.id;
+                  const active = readTarget?.chapter.id === v.chapter.id;
                   return (
                     <TouchableOpacity
                       key={v.chapter.id}
                       style={[styles.formatChip, active && styles.formatChipActive]}
-                      onPress={() => openChapter(v)}
+                      onPress={() => setFormatPick(v.chapter.id)}
                       activeOpacity={0.75}
                     >
                       <Text style={[styles.formatChipText, active && styles.formatChipTextActive]}>{badge}</Text>
