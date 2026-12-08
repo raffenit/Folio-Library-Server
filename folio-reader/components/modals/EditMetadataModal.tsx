@@ -7,8 +7,8 @@ import {
   TextInput,
   Modal,
   ScrollView,
-  Alert,
 } from 'react-native';
+import { alert } from '@/services/feedback';
 import { LibraryFactory } from '@/services/LibraryFactory';
 import { 
   LibraryProvider, 
@@ -179,7 +179,7 @@ export function EditMetadataModal({
       onSaved();
       onClose();
     } catch (e: any) {
-      Alert.alert('Save failed', e?.message ?? 'Unknown error');
+      alert('Save failed', e?.message ?? 'Unknown error');
     } finally {
       setSaving(false);
     }

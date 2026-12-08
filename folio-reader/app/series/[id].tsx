@@ -9,7 +9,6 @@ import {
   Platform,
   useWindowDimensions,
   TextInput,
-  Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -24,7 +23,7 @@ import { useAudioPlayer } from '@/contexts/AudioPlayerContext';
 import { absAPI, ABSLibraryItem } from '@/services/audiobookshelfAPI';
 import { LibraryFactory } from '@/services/LibraryFactory';
 import { isKavitaSentinel, realNumber, KAVITA_SPECIAL_VOLUME } from '@/services/kavitaSentinels';
-import { groupChaptersForDisplay, formatBadge, flattenTocEntries, type ChapterRef, type ChapterRow } from '@/services/chapterGrouping';
+import { groupChaptersForDisplay, formatBadge, flattenTocEntries, totalWordCount, type ChapterRef, type ChapterRow } from '@/services/chapterGrouping';
 import { normalizeSeriesName } from '@/services/seriesGrouping';
 import { goBack } from '@/services/navigation';
 
@@ -177,6 +176,7 @@ export default function SeriesDetailScreen() {
   const [editTitleValue, setEditTitleValue] = useState('');
   const [editAuthorValue, setEditAuthorValue] = useState('');
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   // Format-variant sibling series (EPUB vs PDF of the same book are separate
   // Kavita series). Ids come from the grid's `siblings` param, or are
@@ -263,8 +263,7 @@ export default function SeriesDetailScreen() {
   const flatToc = useMemo(() => flattenTocEntries(tocEntries), [tocEntries]);
   // Total words across rows; per row take the max across format variants so
   // EPUB+PDF of the same book isn't double-counted.
-  const totalWords = useMemo(() => rows.reduce((sum, row) =>
-    sum + Math.max(...row.variants.map(v => v.chapter.wordCount ?? 0)), 0), [rows]);
+  const totalWords = useMemo(() => totalWordCount(rows), [rows]);
   // The variant "Read" opens by default: whichever has the most progress.
   // On a fresh book (no progress anywhere) prefer EPUB — the reflowable
   // reader beats the PDF iframe.
@@ -372,6 +371,32 @@ export default function SeriesDetailScreen() {
     }
   }
 
+  // Shared save path for inline title/author edits — sets saving, surfaces
+  // errors inline (Alert is unreliable on web), refreshes on success.
+  async function saveField(kind: 'title' | 'author', value: string, current: string) {
+    if (!detail || value.trim() === current) {
+      kind === 'title' ? setEditingTitle(false) : setEditingAuthor(false);
+      return;
+    }
+    setSaving(true);
+    setSaveError('');
+    try {
+      await provider.updateSeriesMetadata(
+        kind === 'title'
+          ? { id: detail.id, name: value.trim(), localizedName: value.trim() }
+          : { id: detail.id, authorName: value.trim() }
+      );
+      refresh();
+      kind === 'title' ? setEditingTitle(false) : setEditingAuthor(false);
+    } catch (e: any) {
+      setSaveError(e?.message || `Failed to update ${kind}`);
+      // onBlur may have already closed the editor — reopen it so the error shows
+      kind === 'title' ? setEditingTitle(true) : setEditingAuthor(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (loading && !detail) {
     return (
       <View style={styles.centered}>
@@ -425,63 +450,33 @@ export default function SeriesDetailScreen() {
           <View style={[styles.metaBlock, isLargeScreen && styles.metaBlockLarge]}>
             {/* Inline Editable Title */}
             {editingTitle ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-                <TextInput
-                  style={[styles.seriesTitle, { flex: 1, backgroundColor: colors.surface, borderRadius: Radius.md, paddingHorizontal: Spacing.sm }]} 
-                  value={editTitleValue}
-                  onChangeText={setEditTitleValue}
-                  autoFocus
-                  onBlur={() => setEditingTitle(false)}
-                  onSubmitEditing={async () => {
-                    if (!detail || editTitleValue.trim() === displayName) {
-                      setEditingTitle(false);
-                      return;
-                    }
-                    setSaving(true);
-                    try {
-                      await provider.updateSeriesMetadata({
-                        id: detail.id,
-                        name: editTitleValue.trim(),
-                        localizedName: editTitleValue.trim(),
-                      });
-                      refresh();
-                      setEditingTitle(false);
-                    } catch (e: any) {
-                      Alert.alert('Error', e?.message || 'Failed to update title');
-                    } finally {
-                      setSaving(false);
-                    }
-                  }}
-                  editable={!saving}
-                />
-                <TouchableOpacity 
-                  onPress={async () => {
-                    if (!detail || editTitleValue.trim() === displayName) {
-                      setEditingTitle(false);
-                      return;
-                    }
-                    setSaving(true);
-                    try {
-                      await provider.updateSeriesMetadata({
-                        id: detail.id,
-                        name: editTitleValue.trim(),
-                        localizedName: editTitleValue.trim(),
-                      });
-                      refresh();
-                      setEditingTitle(false);
-                    } catch (e: any) {
-                      Alert.alert('Error', e?.message || 'Failed to update title');
-                    } finally {
-                      setSaving(false);
-                    }
-                  }}
-                  disabled={saving}
-                >
-                  <Ionicons name="checkmark" size={20} color={colors.accent} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => { setEditTitleValue(displayName); setEditingTitle(false); }}>
-                  <Ionicons name="close" size={20} color={colors.textMuted} />
-                </TouchableOpacity>
+              <View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
+                  <TextInput
+                    style={[styles.seriesTitle, { flex: 1, backgroundColor: colors.surface, borderRadius: Radius.md, paddingHorizontal: Spacing.sm }]}
+                    value={editTitleValue}
+                    onChangeText={setEditTitleValue}
+                    autoFocus
+                    onBlur={() => setEditingTitle(false)}
+                    onSubmitEditing={() => saveField('title', editTitleValue, displayName)}
+                    editable={!saving}
+                  />
+                  <TouchableOpacity
+                    onPress={() => saveField('title', editTitleValue, displayName)}
+                    disabled={saving}
+                    activeOpacity={0.7}
+                  >
+                    {saving ? (
+                      <ActivityIndicator size="small" color={colors.accent} />
+                    ) : (
+                      <Ionicons name="checkmark" size={20} color={colors.accent} />
+                    )}
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => { setEditTitleValue(displayName); setEditingTitle(false); setSaveError(''); }} activeOpacity={0.7}>
+                    <Ionicons name="close" size={20} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+                {!!saveError && <Text style={styles.inlineError}>{saveError}</Text>}
               </View>
             ) : (
               <TouchableOpacity onPress={() => { setEditTitleValue(displayName); setEditingTitle(true); }} activeOpacity={0.7}>
@@ -494,63 +489,35 @@ export default function SeriesDetailScreen() {
 
             {/* Inline Editable Author */}
             {editingAuthor ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs }}>
-                <TextInput
-                  style={[styles.authorText, { flex: 1, backgroundColor: colors.surface, borderRadius: Radius.md, paddingHorizontal: Spacing.sm, color: colors.textPrimary }]} 
-                  value={editAuthorValue}
-                  onChangeText={setEditAuthorValue}
-                  autoFocus
-                  onBlur={() => setEditingAuthor(false)}
-                  onSubmitEditing={async () => {
-                    if (!detail || editAuthorValue.trim() === (authors || '')) {
-                      setEditingAuthor(false);
-                      return;
-                    }
-                    setSaving(true);
-                    try {
-                      await provider.updateSeriesMetadata({
-                        id: detail.id,
-                        authorName: editAuthorValue.trim(),
-                      });
-                      refresh();
-                      setEditingAuthor(false);
-                    } catch (e: any) {
-                      Alert.alert('Error', e?.message || 'Failed to update author');
-                    } finally {
-                      setSaving(false);
-                    }
-                  }}
-                  editable={!saving}
-                  placeholder="Author name..."
-                  placeholderTextColor={colors.textMuted}
-                />
-                <TouchableOpacity 
-                  onPress={async () => {
-                    if (!detail || editAuthorValue.trim() === (authors || '')) {
-                      setEditingAuthor(false);
-                      return;
-                    }
-                    setSaving(true);
-                    try {
-                      await provider.updateSeriesMetadata({
-                        id: detail.id,
-                        authorName: editAuthorValue.trim(),
-                      });
-                      refresh();
-                      setEditingAuthor(false);
-                    } catch (e: any) {
-                      Alert.alert('Error', e?.message || 'Failed to update author');
-                    } finally {
-                      setSaving(false);
-                    }
-                  }}
-                  disabled={saving}
-                >
-                  <Ionicons name="checkmark" size={18} color={colors.accent} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => { setEditAuthorValue(authors || ''); setEditingAuthor(false); }}>
-                  <Ionicons name="close" size={18} color={colors.textMuted} />
-                </TouchableOpacity>
+              <View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs }}>
+                  <TextInput
+                    style={[styles.authorText, { flex: 1, backgroundColor: colors.surface, borderRadius: Radius.md, paddingHorizontal: Spacing.sm, color: colors.textPrimary }]}
+                    value={editAuthorValue}
+                    onChangeText={setEditAuthorValue}
+                    autoFocus
+                    onBlur={() => setEditingAuthor(false)}
+                    onSubmitEditing={() => saveField('author', editAuthorValue, authors || '')}
+                    editable={!saving}
+                    placeholder="Author name..."
+                    placeholderTextColor={colors.textMuted}
+                  />
+                  <TouchableOpacity
+                    onPress={() => saveField('author', editAuthorValue, authors || '')}
+                    disabled={saving}
+                    activeOpacity={0.7}
+                  >
+                    {saving ? (
+                      <ActivityIndicator size="small" color={colors.accent} />
+                    ) : (
+                      <Ionicons name="checkmark" size={18} color={colors.accent} />
+                    )}
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => { setEditAuthorValue(authors || ''); setEditingAuthor(false); setSaveError(''); }} activeOpacity={0.7}>
+                    <Ionicons name="close" size={18} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+                {!!saveError && <Text style={styles.inlineError}>{saveError}</Text>}
               </View>
             ) : (
               <TouchableOpacity onPress={() => { setEditAuthorValue(authors || ''); setEditingAuthor(true); }} activeOpacity={0.7}>
@@ -713,9 +680,6 @@ export default function SeriesDetailScreen() {
                 <View style={styles.chapterLeft}>
                   <Text style={styles.chapterNum} numberOfLines={1}>{entry.title}</Text>
                 </View>
-                <View style={styles.chapterRight}>
-                  <Ionicons name="play-circle-outline" size={20} color={colors.textMuted} />
-                </View>
               </TouchableOpacity>
             ))
           ) : rows.length === 0 ? (
@@ -808,9 +772,7 @@ export default function SeriesDetailScreen() {
                             </View>
                           ) : chProgress >= 100 ? (
                             <Ionicons name="checkmark-circle" size={20} color={colors.success} />
-                          ) : (
-                            <Ionicons name="play-circle-outline" size={20} color={colors.textMuted} />
-                          )}
+                          ) : null}
                         </View>
                       </TouchableOpacity>
                     );
@@ -881,6 +843,7 @@ function makeStyles(c: ColorScheme) {
     progressFill: { height: '100%' as any, backgroundColor: c.accent },
     progressPct: { fontSize: Typography.sm, color: c.textSecondary },
     wordCount: { fontSize: Typography.sm, color: c.textSecondary, marginTop: Spacing.xs },
+    inlineError: { fontSize: Typography.xs, color: c.error, marginTop: Spacing.xs },
     readButtonContainer: { flexDirection: 'row' as const, gap: Spacing.sm, marginTop: Spacing.sm },
     readButton: { flex: 1, flexDirection: 'row' as const, backgroundColor: c.accent, borderRadius: Radius.md, paddingVertical: Spacing.base + 2, alignItems: 'center' as const, justifyContent: 'center' as const },
     readButtonText: { fontSize: Typography.md, fontWeight: Typography.bold as any, color: c.textOnAccent },
