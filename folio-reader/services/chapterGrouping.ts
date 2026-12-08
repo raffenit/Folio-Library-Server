@@ -177,6 +177,16 @@ export function formatBadge(chapter: LibraryChapter): string {
   }
 }
 
+/**
+ * Total word count across display rows. Per row take the max across format
+ * variants so EPUB+PDF of the same book isn't double-counted; rows without
+ * wordCount contribute 0.
+ */
+export function totalWordCount(rows: ChapterRow[]): number {
+  return rows.reduce((sum, row) =>
+    sum + Math.max(0, ...row.variants.map(v => v.chapter.wordCount ?? 0)), 0);
+}
+
 export interface FlatTocEntry {
   title: string;
   page: number;

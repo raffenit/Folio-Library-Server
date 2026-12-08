@@ -220,7 +220,7 @@ export default function ImageReaderScreen() {
   <div id="viewer">
     <span id="spinner">Loading…</span>
     <div id="error-msg"></div>
-    <div id="debug-log" style="position: fixed; top: 0; left: 0; right: 0; background: rgba(0,0,0,0.8); color: #0f0; font-family: monospace; font-size: 12px; padding: 10px; max-height: 200px; overflow-y: auto; z-index: 9999;"></div>
+    <div id="debug-log" style="display:none; position: fixed; top: 0; left: 0; right: 0; background: rgba(0,0,0,0.8); color: #0f0; font-family: monospace; font-size: 12px; padding: 10px; max-height: 200px; overflow-y: auto; z-index: 9999;"></div>
     <img id="page-img" />
   </div>
   <script>

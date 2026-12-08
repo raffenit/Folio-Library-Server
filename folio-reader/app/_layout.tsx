@@ -10,6 +10,7 @@ import { Colors } from '../constants/theme';
 import { useTheme } from '../contexts/ThemeContext';
 import { PWAInstallBanner } from '../components/PWAInstallBanner';
 import { MiniPlayer } from '../components/MiniPlayer';
+import FeedbackHost from '../components/FeedbackHost';
 import { StarfieldBackground } from '../components/StarfieldBackground';
 import { kavitaAPI } from '../services/kavitaAPI';
 import { absAPI } from '../services/audiobookshelfAPI';
@@ -145,6 +146,7 @@ function RootLayoutNav() {
         />
       </Stack>
       <MiniPlayer />
+      <FeedbackHost />
     </View>
   );
 }

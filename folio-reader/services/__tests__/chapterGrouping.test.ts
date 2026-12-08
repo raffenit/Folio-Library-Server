@@ -1,4 +1,4 @@
-import { groupChaptersForDisplay, formatBadge, flattenTocEntries, ChapterRef } from '../chapterGrouping';
+import { groupChaptersForDisplay, formatBadge, flattenTocEntries, totalWordCount, ChapterRef } from '../chapterGrouping';
 import { LibraryChapter, LibraryVolume } from '../LibraryProvider';
 
 function vol(id: number): LibraryVolume {
@@ -210,5 +210,33 @@ describe('flattenTocEntries', () => {
       { title: 'B', page: 2, children: [{ title: 'B1', page: 3 }] },
     ]);
     expect(out.map(e => `${e.title}@${e.depth}`)).toEqual(['A@0', 'B@0', 'B1@1']);
+  });
+});
+
+describe('totalWordCount', () => {
+  const rowWith = (words: (number | undefined)[]) => ({
+    key: 'k',
+    primary: ref(ch({ id: 1 })),
+    variants: words.map((w, i) => ref(ch({ id: 10 + i, wordCount: w }))),
+  });
+
+  it('sums word counts across rows', () => {
+    const rows = [rowWith([100]), rowWith([250])];
+    expect(totalWordCount(rows)).toBe(350);
+  });
+
+  it('takes the max across format variants — no double counting', () => {
+    // epub+pdf of the same book both report ~the same count
+    const rows = [rowWith([40838, 40000, 40838])];
+    expect(totalWordCount(rows)).toBe(40838);
+  });
+
+  it('treats missing wordCount as 0', () => {
+    const rows = [rowWith([undefined]), rowWith([500])];
+    expect(totalWordCount(rows)).toBe(500);
+  });
+
+  it('returns 0 for no rows', () => {
+    expect(totalWordCount([])).toBe(0);
   });
 });

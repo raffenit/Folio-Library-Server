@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, Image, TouchableOpacity,
   ScrollView, ActivityIndicator, LayoutChangeEvent,
-  Modal, TextInput, Alert, Platform, useWindowDimensions,
+  Modal, TextInput, Platform, useWindowDimensions,
   DeviceEventEmitter
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -21,6 +21,7 @@ import { startReadingSession, endReadingSession } from '@/services/stats';
 import { proxyUrl } from '@/config/proxy';
 import { bumpCoverVersion } from '@/services/coverVersion';
 import { goBack } from '@/services/navigation';
+import { alert } from '@/services/feedback';
 import { prepareCoverForUpload } from '@/services/coverImage';
 import { credentials } from '@/config/credentials';
 
@@ -267,7 +268,7 @@ export default function AudiobookPlayerScreen() {
       await refreshItem(); // Try to confirm from server; clears override on success
     } catch (e: any) {
       setTitleOverride(null); // Revert override if save actually failed
-      Alert.alert('Save failed', e?.message ?? 'Unknown error');
+      alert('Save failed', e?.message ?? 'Unknown error');
     } finally {
       setInlineSaving(false);
       setEditingTitle(false);
@@ -284,7 +285,7 @@ export default function AudiobookPlayerScreen() {
       await refreshItem();
     } catch (e: any) {
       setAuthorOverride(null);
-      Alert.alert('Save failed', e?.message ?? 'Unknown error');
+      alert('Save failed', e?.message ?? 'Unknown error');
     } finally {
       setInlineSaving(false);
       setEditingAuthor(false);
@@ -712,7 +713,7 @@ function ABSMetadataModal({ visible, itemId, title, authorName, description, tag
       onSaved();
       onClose();
     } catch (e: any) {
-      Alert.alert('Save Failed', e?.message || 'Unknown error');
+      alert('Save Failed', e?.message || 'Unknown error');
     } finally {
       setSaving(false);
     }

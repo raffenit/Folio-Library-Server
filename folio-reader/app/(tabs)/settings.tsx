@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
   ActivityIndicator,
   TextInput,
   Modal,
@@ -22,6 +21,7 @@ import { Typography, Spacing, Radius, themes, themeLabels, themeModeLabels, font
 import { STORAGE_KEYS } from '../../constants/config';
 import { storage } from '../../services/storage';
 import { exportProfiles, importProfiles, downloadBackupFile, loadBackupFile } from '../../services/backup';
+import { alert, toast } from '../../services/feedback';
 import { Ionicons } from '@expo/vector-icons';
 import { discoverServers, quickDiscover, DiscoveredServer } from '@/services/serverDiscovery';
 import { useRouter } from 'expo-router';
@@ -228,7 +228,7 @@ function KavitaConfigModal({ visible, onClose, onSuccess }: { visible: boolean; 
   }
 
   async function handleDisconnect() {
-    Alert.alert(
+    alert(
       'Disconnect',
       'This will remove your server connection. You can reconnect at any time.',
       [
@@ -1439,7 +1439,7 @@ export default function SettingsScreen() {
                 const bgValid = /^#[0-9a-fA-F]{6}$/.test(customBg);
                 const accentValid = /^#[0-9a-fA-F]{6}$/.test(customAccent);
                 if (!bgValid || !accentValid) {
-                  Alert.alert('Invalid color', 'Colors must be 6-digit hex codes like #1a2b3c.');
+                  alert('Invalid color', 'Colors must be 6-digit hex codes like #1a2b3c.');
                   return;
                 }
                 setCustomTheme(customBg, customAccent);
@@ -1499,7 +1499,7 @@ export default function SettingsScreen() {
                 key={cf.id}
                 onPress={() => setCustomFont(cf.id)}
                 onLongPress={() => {
-                  Alert.alert('Remove font', `Remove "${cf.name}"?`, [
+                  alert('Remove font', `Remove "${cf.name}"?`, [
                     { text: 'Cancel', style: 'cancel' },
                     { text: 'Remove', style: 'destructive', onPress: () => removeCustomFont(cf.id) },
                   ]);
@@ -1537,7 +1537,7 @@ export default function SettingsScreen() {
                 const file = input.files?.[0];
                 if (!file) return;
                 if (file.size > 5 * 1024 * 1024) {
-                  Alert.alert('File too large', 'Font files must be under 5 MB.');
+                  alert('File too large', 'Font files must be under 5 MB.');
                   return;
                 }
                 const reader = new FileReader();
@@ -1587,9 +1587,9 @@ export default function SettingsScreen() {
                 const backup = await exportProfiles();
                 if (backup) {
                   downloadBackupFile(backup);
-                  Alert.alert('Success', 'Backup file downloaded');
+                  toast('Backup file downloaded', 'success');
                 } else {
-                  Alert.alert('Error', 'No profiles to export');
+                  alert('Error', 'No profiles to export');
                 }
               }}
             />
@@ -1600,7 +1600,7 @@ export default function SettingsScreen() {
               value="Restore from backup"
               onPress={() => {
                 if (Platform.OS !== 'web') {
-                  Alert.alert('Not supported', 'Import is only available on web');
+                  alert('Not supported', 'Import is only available on web');
                   return;
                 }
                 const input = document.createElement('input');
@@ -1611,10 +1611,10 @@ export default function SettingsScreen() {
                   if (!file) return;
                   const content = await loadBackupFile(file);
                   if (!content) {
-                    Alert.alert('Error', 'Failed to read file');
+                    alert('Error', 'Failed to read file');
                     return;
                   }
-                  Alert.alert(
+                  alert(
                     'Confirm Import',
                     'This will replace all existing profiles. Continue?',
                     [
@@ -1625,9 +1625,9 @@ export default function SettingsScreen() {
                         onPress: async () => {
                           const success = await importProfiles(content);
                           if (success) {
-                            Alert.alert('Success', 'Profiles imported. Please restart the app.');
+                            toast('Profiles imported. Please restart the app.', 'success');
                           } else {
-                            Alert.alert('Error', 'Invalid backup file');
+                            alert('Error', 'Invalid backup file');
                           }
                         }
                       }

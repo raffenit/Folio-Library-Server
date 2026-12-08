@@ -37,6 +37,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { PWAInstallBanner } from '../../components/PWAInstallBanner';
 import { useCoverVersion } from '../../services/coverVersion';
 import { groupSeriesVariants } from '../../services/seriesGrouping';
+import { toast } from '../../services/feedback';
 import TabHeader from '../../components/TabHeader';
 import { ContinueSection, ContinueItem } from '../../components/ContinueSection';
 
@@ -1059,10 +1060,11 @@ export default function EbooksScreen() {
                       } else {
                         await kavitaAPI.scanAllLibraries();
                       }
+                      toast('Scan started — new books will appear shortly', 'success');
                       // Refresh after a short delay to let scan start
                       setTimeout(() => onRefresh(), 2000);
-                    } catch {
-                      // Scan failed
+                    } catch (e: any) {
+                      toast(e?.message || 'Scan failed', 'error');
                     }
                   }}
                   activeOpacity={0.8}
