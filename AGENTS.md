@@ -16,3 +16,9 @@ Mount safety: [.devinFrankenstein/AGENTS.md](../../.devinFrankenstein/AGENTS.md)
 See [README.md](./README.md), [INFRASTRUCTURE.md](./INFRASTRUCTURE.md), `./deploy.sh` when present on server.
 
 Do not commit `.env` or library databases under `data/`.
+
+## Agent rules
+
+Project rules live in `.agents/rules/` (canonical) with symlinks in `.devin/rules/`, `.cursor/rules/`, and `.cline/rules/` — edit only `.agents/rules/`. Workspace-global rules are in the parent `Projects/.agents/rules/`.
+
+Project workflows (large-file editing, structure docs, component extraction, theme colors, API errors, context menus, modals, list virtualization) live in `folio-reader/docs/workflows/` — consult the matching file before those task types.

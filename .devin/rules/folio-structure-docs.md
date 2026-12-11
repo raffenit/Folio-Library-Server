@@ -1,0 +1,1 @@
+../../.agents/rules/folio-structure-docs.md
